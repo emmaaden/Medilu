@@ -21,7 +21,7 @@ const schema = z
     nombreClinica: z.string().optional(),
     activationCode: z.string().optional(),
     especialidad: z
-      .string({ required_error: "Seleccioná una especialidad" })
+      .string({ error: "Seleccioná una especialidad" })
       .min(1, "Seleccioná una especialidad"),
     nombre: z.string().min(2, "Requerido"),
     apellido: z.string().min(2, "Requerido"),
