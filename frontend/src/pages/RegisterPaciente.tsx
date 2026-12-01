@@ -21,14 +21,16 @@ import { errorFechaNacimiento, FECHA_NAC_MIN, hoyAR } from "@/lib/fecha"
 const schema = z.object({
   dni: z.string().min(6, "DNI inválido"),
   sexo: z
-    .string({ required_error: "Seleccioná una opción" })
+    .string({ error: "Seleccioná una opción" })
     .min(1, "Seleccioná una opción"),
   nombre: z.string().min(2, "Requerido"),
   apellido: z.string().min(2, "Requerido"),
   fechaNacimiento: z
     .string()
     .min(1, "Requerido")
-    .refine((v) => !errorFechaNacimiento(v), (v) => ({ message: errorFechaNacimiento(v) ?? "" })),
+    .refine((v) => !errorFechaNacimiento(v), {
+      error: (iss) => errorFechaNacimiento(String(iss.input ?? "")) ?? "",
+    }),
   telefono: z.string().min(6, "Teléfono inválido"),
   // Opcional (minimización, Ley 25.326 art. 4): no hace falta para turnos ni HC.
   direccion: z.string().optional(),

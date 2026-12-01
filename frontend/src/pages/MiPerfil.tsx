@@ -28,7 +28,9 @@ const schema = z.object({
   fechaNacimiento: z
     .string()
     .optional()
-    .refine((v) => !errorFechaNacimiento(v ?? ""), (v) => ({ message: errorFechaNacimiento(v ?? "") ?? "" })),
+    .refine((v) => !errorFechaNacimiento(v ?? ""), {
+      error: (iss) => errorFechaNacimiento(String(iss.input ?? "")) ?? "",
+    }),
 })
 type FormValues = z.infer<typeof schema>
 
