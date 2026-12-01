@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT.parent))
 from marca import CHROME, FONT_FACE, TOKENS, HANDLE, WHATSAPP, DIAS_PRUEBA, ISOTIPO, icon, iso, whatsapp  # noqa: E402
 
 # --- Datos del negocio (verificados contra la tabla `plan` de producción, 2026-10-17) ---
-PAGO_ONLINE = False  # True cuando Mercado Pago esté activo en producción
+PAGO_ONLINE = True  # True cuando Mercado Pago esté activo en producción
 PLANES = [
     # id, nombre, mensual, anual, profesionales, extra, recepción, para quién, qué suma
     dict(nombre="Profesional", mes="14.900", anio="149.000", profs="1 profesional", extra="11.900",

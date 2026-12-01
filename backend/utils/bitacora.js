@@ -49,11 +49,14 @@ async function registrarAcceso(req, { accion, idPaciente = null, idRegistro = nu
         let snap = paciente;
         if (!snap && idPaciente) snap = await snapshotPaciente(idPaciente);
 
+        // Fase AC: con la cuenta de un menor elegida, el actor es el responsable (la
+        // sesión apunta al menor; el nombre ya viene con "(responsable)").
+        const real = req.session.familiaReal;
         const { error } = await supabase.from('hc_acceso').insert({
             clinica_id: (clinicaId !== undefined ? clinicaId : u.clinicaId) || null,
-            id_persona_actor: u.personaId || null,
+            id_persona_actor: real ? (real.personaId || null) : (u.personaId || null),
             actor_nombre: await nombreActor(req),
-            actor_rol: u.rol || u.role || null,
+            actor_rol: real ? 'responsable' : (u.rol || u.role || null),
             accion,
             id_paciente: idPaciente,
             paciente_nombre: snap ? snap.nombre : null,

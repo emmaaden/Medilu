@@ -96,6 +96,39 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
 
 ## 7. Changelog
 
+### 2026-12-01 — Fase AD: obras sociales de Mendoza e importación de HC con progreso
+- **Catálogo:** se suman al catálogo global OSEP Mendoza (sigla OSEP), DAMSU, Andes Salud y Mutual
+  Luz y Fuerza (sigla MUTUALYF), con backfill de los pacientes que las tenían como texto
+  (`db/faseAD_obras_sociales_mendoza.sql`).
+- **Importación de HC** (`/dashboard/historias`): el archivo se manda en tandas (la primera de 5,
+  después de a 20) y se muestra «X de Y pacientes procesados» con barra. Antes era un único POST de
+  varios minutos que parecía colgado. Cada tanda deja su propio registro `importar_hc` en la bitácora.
+- ✅ **Migración `db/faseAD_obras_sociales_mendoza.sql` aplicada en DEV-Medilu y en producción (2026-12-01).**
+
+### 2026-12-01 — Fase AC: gestión familiar (cuentas de menores a cargo de sus padres)
+- **Problema:** una cuenta de Auth tiene un solo email. Si un padre ya tenía cuenta y el profesional
+  cargaba al hijo con ese email, el hijo quedaba sin cuenta (`email_en_uso`).
+- **Cuenta gestionada:** el menor tiene su propia cuenta de Auth con un email interno que no recibe
+  correo (`menor-<uuid>@cuentas.medilu.invalid`) y una contraseña al azar que nadie conoce. Sus fichas
+  de todas las clínicas se agrupan por `persona.id_auth`, como las de cualquier paciente (Fase O).
+  Tablas `cuenta_gestionada`, `responsable_cuenta`, `desvinculacion_cuenta` y la función
+  `app_auth_id_por_email()` (solo service_role) en `db/faseAC_gestion_familiar.sql`.
+- **Quién vincula:** el profesional, en el alta («Lo gestionan sus padres o tutores», se propone solo
+  con < 18 años) o desde la ficha («Responsables»); y un responsable ya vinculado, desde «Mi familia»
+  (suma al otro progenitor). Si el email del responsable no tiene cuenta, se le crea una con contraseña
+  temporal. La misma persona cargada en otra clínica (mismo DNI + un responsable en común) se suma a la
+  misma cuenta gestionada. Nunca se puede quitar al último responsable.
+- **Sesión:** el responsable elige a quién ver (`POST /api/familia/actuar`). `session.user` pasa a
+  apuntar a la cuenta del menor y la identidad real queda en `session.familiaReal` (como «Ver como»).
+  `familiaVigente` revisa el vínculo en cada request. La bitácora registra al responsable como actor
+  y el cambio de contraseña usa siempre la cuenta real. Un responsable sin ficha propia entra directo
+  a la cuenta de su primer menor a cargo.
+- **Desvinculación** (solo la piden los responsables): se manda un link a `/activar-cuenta` al email
+  del menor (vence en 7 días) y se avisa a todos los responsables. Recién cuando el menor lo usa
+  (crea su contraseña) la cuenta deja de ser gestionada y los responsables pierden el acceso. Si ese
+  email ya tenía cuenta de la misma persona (mismo DNI), las fichas se mueven a esa cuenta.
+- ✅ **Migración `db/faseAC_gestion_familiar.sql` aplicada en DEV-Medilu y en producción (2026-12-01).**
+
 ### 2026-10-07 — Ficha para la obra social y odontograma gráfico en los PDF
 - **Ficha para la obra social** (botón «Ficha obra social» en la ficha del paciente, Registro clínico):
   PDF con encabezado de la clínica y el profesional (nombre, especialidad, matrícula), datos del

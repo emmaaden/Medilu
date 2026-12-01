@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { api } from "@/lib/api"
 import type { PlanSesion } from "@/lib/planes"
+import type { FamiliaSesion } from "@/lib/familia"
 
 // Rol de la membresía en una clínica (Fase J: + auditor).
 export type RolClinica = "admin" | "profesional" | "recepcion" | "auditor"
@@ -36,6 +37,8 @@ export type CurrentUser = {
   esPlataforma: boolean
   // Fase Z: "Ver como" de la plataforma (rol/especialidad simulados) o null.
   vista: VistaSesion | null
+  // Fase AC: cuenta de un menor a cargo que se está viendo, o null.
+  familia: FamiliaSesion | null
 }
 
 export type RolVista = "admin" | "profesional" | "recepcion" | "auditor" | "paciente"

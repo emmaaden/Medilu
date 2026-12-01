@@ -19,6 +19,7 @@ const adminRoutes = require('./routes/adminRoutes'); // Fase B: administración 
 const turnosRoutes = require('./routes/turnosRoutes'); // Fase 3: turnos del paciente (/api/turnos)
 const pediatriaRoutes = require('./routes/pediatriaRoutes'); // Fase Z: pediatría
 const miCuentaRoutes = require('./routes/miCuentaRoutes'); // Fase 3: autogestión del paciente (/api/mi-cuenta)
+const familiaRoutes = require('./routes/familiaRoutes'); // Fase AC: gestión familiar (/api/familia)
 const certificadoRoutes = require('./routes/certificadoRoutes'); // Fase C: certificados médicos
 const hcRoutes = require('./routes/hcRoutes'); // Fase D: export/import de historias clínicas
 const staffRoutes = require('./routes/staffRoutes'); // Fase E: gestión de turnos por el staff (/staff)
@@ -52,6 +53,7 @@ const planes = require('./utils/planes');
 const { soloLectura } = require('./middleware/plan');
 const { sesionVigente } = require('./middleware/sesionVigente');
 const { vistaSoloLectura, vistaActiva } = require('./utils/vista'); // Fase Z: "Ver como"
+const { familiaVigente, familiaActiva } = require('./utils/familia'); // Fase AC: gestión familiar
 const { manejadorErrores } = require('./utils/errores');
 
 const app = express();
@@ -218,6 +220,8 @@ app.use(session({
 app.use(sesionVigente);
 // Fase Z: "Ver como paciente" (plataforma) es solo lectura.
 app.use(vistaSoloLectura);
+// Fase AC: con la cuenta de un menor elegida, el vínculo se revisa en cada request.
+app.use(familiaVigente);
 
 // ---------------------------------------------------------------------------
 // Estáticos y rutas
@@ -268,6 +272,7 @@ app.use('/api/turnos', turnosRoutes); // Fase 3: turnos del paciente (mis turnos
 app.use('/notificaciones', notificacionRoutes); // Fase AB: campana del panel
 app.use('/api/datos-paciente', linkDatosRoutes); // Fase AA: link de datos del paciente (público, por token)
 app.use('/api/mi-cuenta', miCuentaRoutes); // Fase 3: autogestión del paciente (perfil / historia)
+app.use('/api/familia', familiaRoutes); // Fase AC: gestión familiar (menores a cargo) + link de activación
 app.use('/api/planes', planRoutes); // Fase L: catálogo público + plan y uso de la clínica activa
 app.use('/api/pagos', pagoRoutes); // Fase M: contratar/cancelar con Mercado Pago + webhook (fuera del guard de solo lectura)
 app.use('/plataforma', plataformaRoutes); // Fase L: panel de la plataforma (PLATAFORMA_ADMIN_EMAILS)
@@ -360,6 +365,8 @@ app.get('/api/user', async (req, res) => {
         esPlataforma: planes.esAdminPlataforma(u.email),
         // Fase Z: "Ver como" activo (rol/especialidad simulados) o null.
         vista: (vistaActiva(req) && u.vista) || null,
+        // Fase AC: cuenta de un menor elegida ({ menorAuthId, nombre }) o null.
+        familia: (familiaActiva(req) && u.familia) || null,
     });
 });
 

@@ -49,6 +49,8 @@ export type Paciente = {
   plan?: string
   /** Si ya tiene cuenta para entrar a Medilu (si no, se le puede enviar el acceso). */
   tieneCuenta?: boolean
+  /** Fase AC: cuenta de un menor a cargo de responsables. */
+  cuentaGestionada?: boolean
   sexo: string
   fechaApertura: string
   /** Fase O: clínicas donde el paciente tiene ficha (solo en "Mi historia"). */

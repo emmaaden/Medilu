@@ -27,6 +27,7 @@ import {
   Check,
   RefreshCw,
   Link2,
+  Users,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -51,6 +52,13 @@ import {
 import { Odontogram, type Diente } from "@/components/dashboard/Odontogram"
 import { FichaObraSocialDialog } from "@/components/dashboard/FichaObraSocialDialog"
 import { LinkDatosDialog } from "@/components/dashboard/LinkDatosDialog"
+import {
+  ResponsablesDialog,
+  ResponsablesFields,
+  ResultadoFamilia,
+} from "@/components/dashboard/Responsables"
+import { Switch } from "@/components/ui/switch"
+import { parentescoPayload, RESPONSABLE_VACIO, type ResponsableAlta, type ResultadoResponsable } from "@/lib/familia"
 import { api, ApiError } from "@/lib/api"
 import { downloadPatientHistoryPdf, type Paciente } from "@/lib/patientPdf"
 import { useAuth } from "@/contexts/AuthContext"
@@ -216,7 +224,7 @@ function MenuCard({
 
 /** Resultado de crear/vincular la cuenta del paciente (ver backend/utils/cuentaPaciente.js). */
 type CuentaPaciente = {
-  estado: "creada" | "vinculada" | "email_en_uso" | "sin_email" | "error"
+  estado: "creada" | "vinculada" | "email_en_uso" | "sin_email" | "error" | "gestionada"
   mailEnviado?: boolean
   /** El alta no espera el email: sale en segundo plano. */
   mailEnCurso?: boolean
@@ -224,6 +232,9 @@ type CuentaPaciente = {
   /** Sin email: código para que el paciente vincule su historia cuando se registre. */
   codigo?: string
   venceEn?: string
+  /** Fase AC: menor a cargo de responsables (estado "gestionada"). */
+  reutilizada?: boolean
+  responsables?: ResultadoResponsable[]
 }
 
 type Vinculo = { codigo: string; venceEn: string }
@@ -278,6 +289,13 @@ function errorCode(err: unknown) {
 
 /** Qué pasó con el acceso del paciente, para mostrárselo al profesional. */
 function AccesoResultado({ cuenta, email }: { cuenta: CuentaPaciente; email: string }) {
+  if (cuenta.estado === "gestionada") {
+    return (
+      <ResultadoFamilia
+        cuenta={{ estado: "gestionada", reutilizada: !!cuenta.reutilizada, responsables: cuenta.responsables || [] }}
+      />
+    )
+  }
   if (cuenta.estado === "creada" && (cuenta.mailEnviado || cuenta.mailEnCurso)) {
     return (
       <Alert>
@@ -396,11 +414,17 @@ function RegistrarPaciente({
   const [existente, setExistente] = useState<Paciente | null>(null)
   const [confirmarEmail, setConfirmarEmail] = useState(false)
   const [resultado, setResultado] = useState<{ cuenta: CuentaPaciente; email: string } | null>(null)
+  // Fase AC: menor (o sin email) a cargo de sus responsables. Se propone solo con
+  // menos de 18 años, salvo que el profesional lo cambie a mano.
+  const [menorManual, setMenorManual] = useState<boolean | null>(null)
+  const [responsables, setResponsables] = useState<ResponsableAlta[]>([{ ...RESPONSABLE_VACIO }])
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const edad = calcularEdad(form.fechaNacimiento)
+  const esMenor = menorManual ?? (edad !== null && edad < 18)
+  const responsablesCargados = responsables.filter((r) => r.email.trim())
 
   async function verificarDni() {
     const dni = form.dni.trim()
@@ -454,6 +478,14 @@ function RegistrarPaciente({
       toast.warning("Ese DNI ya es paciente de tu clínica. Cargá sus datos para seguir.")
       return
     }
+    if (esMenor) {
+      if (!responsablesCargados.length) {
+        toast.warning("Cargá el email de al menos un responsable.")
+        return
+      }
+      setConfirmarEmail(true)
+      return
+    }
     // El email es por donde le llegan sus datos de acceso: se confirma antes de guardar.
     // Sin email se registra directo y se le da un código de vinculación.
     if (form.email.trim()) setConfirmarEmail(true)
@@ -469,7 +501,8 @@ function RegistrarPaciente({
         apellido: form.apellido.trim(),
         dni: form.dni,
         telefono: form.telefono,
-        email: form.email.trim(),
+        email: esMenor ? "" : form.email.trim(),
+        ...(esMenor ? { responsables: responsablesCargados.map(parentescoPayload) } : {}),
         sexo: form.sexo,
         direccion: form.direccion,
         fechaNacimiento: form.fechaNacimiento,
@@ -484,7 +517,7 @@ function RegistrarPaciente({
         ...(isOdonto ? { dientes } : {}),
         ...codificacionPayload(codificacion),
       })
-      setResultado({ cuenta: r.cuenta || { estado: "error" }, email: form.email.trim() })
+      setResultado({ cuenta: r.cuenta || { estado: "error" }, email: esMenor ? "" : form.email.trim() })
     } catch (err) {
       if (errorCode(err) === "PACIENTE_EXISTENTE") {
         setDuplicado({ dni: form.dni.trim(), fullName: "" })
@@ -610,20 +643,37 @@ function RegistrarPaciente({
                 <Field label="Teléfono" htmlFor="telefono" required>
                   <Input id="telefono" type="tel" className="h-10" value={form.telefono} onChange={set("telefono")} />
                 </Field>
-                <Field
-                  label="Email del paciente"
-                  htmlFor="email"
-                  hint="Si lo cargás, tiene que ser el suyo y estar bien escrito: ahí le enviamos sus datos para entrar a Medilu. Si no lo sabés, dejalo vacío y te damos un código para que vincule su historia cuando se registre."
-                >
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="off"
-                    className="h-10"
-                    value={form.email}
-                    onChange={set("email")}
-                  />
-                </Field>
+                {!esMenor && (
+                  <Field
+                    label="Email del paciente"
+                    htmlFor="email"
+                    hint="Si lo cargás, tiene que ser el suyo y estar bien escrito: ahí le enviamos sus datos para entrar a Medilu. Si no lo sabés, dejalo vacío y te damos un código para que vincule su historia cuando se registre."
+                  >
+                    <Input
+                      id="email"
+                      type="email"
+                      autoComplete="off"
+                      className="h-10"
+                      value={form.email}
+                      onChange={set("email")}
+                    />
+                  </Field>
+                )}
+                <div className="space-y-4 rounded-lg border border-border p-4 sm:col-span-2">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <label htmlFor="es-menor" className="flex items-center gap-2 text-sm font-medium">
+                        <Users className="size-4 text-primary" aria-hidden /> Lo gestionan sus padres o tutores
+                      </label>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Para menores o pacientes sin email propio. Cada responsable entra con su email y
+                        ve su historia clínica, estudios y turnos.
+                      </p>
+                    </div>
+                    <Switch id="es-menor" checked={esMenor} onCheckedChange={(v) => setMenorManual(v)} />
+                  </div>
+                  {esMenor && <ResponsablesFields value={responsables} onChange={setResponsables} />}
+                </div>
                 <Field label="Sexo" htmlFor="sexo" required>
                   <SelectField
                     id="sexo"
@@ -712,15 +762,22 @@ function RegistrarPaciente({
       <Dialog open={confirmarEmail} onOpenChange={setConfirmarEmail}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>¿El email del paciente es correcto?</DialogTitle>
+            <DialogTitle>
+              {esMenor ? "¿Los emails de los responsables son correctos?" : "¿El email del paciente es correcto?"}
+            </DialogTitle>
             <DialogDescription>
-              Le vamos a enviar sus datos de acceso a Medilu a este email. Si está mal escrito o no
-              es suyo, otra persona podría entrar a su historia clínica.
+              {esMenor
+                ? "Cada responsable va a poder entrar a la historia clínica del paciente con su email. Si alguno está mal escrito, otra persona podría verla."
+                : "Le vamos a enviar sus datos de acceso a Medilu a este email. Si está mal escrito o no es suyo, otra persona podría entrar a su historia clínica."}
             </DialogDescription>
           </DialogHeader>
-          <p className="rounded-lg border border-border bg-muted/40 p-4 text-center font-medium break-all">
-            {form.email.trim()}
-          </p>
+          <div className="space-y-2">
+            {(esMenor ? responsablesCargados.map((r) => r.email.trim()) : [form.email.trim()]).map((e) => (
+              <p key={e} className="rounded-lg border border-border bg-muted/40 p-4 text-center font-medium break-all">
+                {e}
+              </p>
+            ))}
+          </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmarEmail(false)}>
               <Pencil /> Corregir
@@ -1297,6 +1354,7 @@ function BuscarPaciente({
   const [fichaOs, setFichaOs] = useState(false)
   const [enviarAcceso, setEnviarAcceso] = useState(false)
   const [linkDatos, setLinkDatos] = useState(false)
+  const [responsablesAbierto, setResponsablesAbierto] = useState(false)
 
   async function guardarCobertura() {
     if (!paciente || !editCob) return
@@ -1458,6 +1516,11 @@ function BuscarPaciente({
           {paciente.tieneCuenta === false && (
             <Button variant="outline" onClick={() => setEnviarAcceso(true)}>
               <Mail /> Enviar acceso
+            </Button>
+          )}
+          {(paciente.tieneCuenta === false || paciente.cuentaGestionada) && (
+            <Button variant="outline" onClick={() => setResponsablesAbierto(true)}>
+              <Users /> Responsables
             </Button>
           )}
           <Button variant="outline" onClick={() => setLinkDatos(true)}>
@@ -1651,6 +1714,14 @@ ${t}` : t))
       />
 
       <LinkDatosDialog paciente={paciente} open={linkDatos} onOpenChange={setLinkDatos} />
+
+      <ResponsablesDialog
+        dni={paciente.dni}
+        nombre={paciente.fullName}
+        open={responsablesAbierto}
+        onOpenChange={setResponsablesAbierto}
+        onCambio={() => setPaciente({ ...paciente, tieneCuenta: true, cuentaGestionada: true })}
+      />
 
       <FichaObraSocialDialog
         open={fichaOs}

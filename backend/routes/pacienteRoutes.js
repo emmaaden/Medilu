@@ -26,6 +26,10 @@ router.put('/cobertura', validate(schemas.pacient.cobertura), pacienteController
 router.put('/datos', validate(schemas.pacient.editarDatos), pacienteController.editarDatos);
 // Fase AA: link para que el paciente cargue sus datos (nuevo o de una ficha existente).
 router.post('/link-datos', validate(schemas.linkDatos.crear), linkDatosController.crearLink);
+// Fase AC: responsables de un menor (madre, padre, tutor).
+router.post('/responsables', validate(schemas.pacient.responsables), pacienteController.listarResponsables);
+router.post('/responsables/agregar', validate(schemas.pacient.agregarResponsable), pacienteController.agregarResponsable);
+router.post('/responsables/quitar', validate(schemas.pacient.quitarResponsable), pacienteController.quitarResponsable);
 router.get('/lista', validate(schemas.pacient.lista, 'query'), pacienteController.listaPacientes);
 
 module.exports = router;

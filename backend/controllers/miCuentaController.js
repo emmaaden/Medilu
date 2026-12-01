@@ -274,6 +274,7 @@ const ACCIONES_PACIENTE = [
     'solicitar_autorizacion', 'ver_autorizacion', 'resolver_autorizacion',
     'ver_adjunto_autorizacion', 'editar_cobertura',
     'codigo_vinculacion', 'vincular_historia', 'editar_datos_paciente',
+    'vincular_responsable', 'quitar_responsable', // Fase AC
 ];
 
 exports.misAccesos = async (req, res) => {

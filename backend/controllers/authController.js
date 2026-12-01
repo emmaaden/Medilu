@@ -5,6 +5,7 @@ const { columnasCobertura } = require('../utils/cobertura');
 const planes = require('../utils/planes');
 const { fichasPaciente } = require('../utils/fichasPaciente');
 const { areaEfectiva, salirDeVista } = require('../utils/vista');
+const { dependientesDe, actuarComo, salirDeFamilia, usuarioFamiliaReal } = require('../utils/familia');
 const { sendMail } = require('../utils/mailer');
 const { vencimientoLocal } = require('../middleware/userSupabase');
 const { invalidarMembresias } = require('../middleware/sesionVigente');
@@ -382,7 +383,9 @@ exports.login = async (req, res) => {
         const auth = { id: userId, email: data.user.email };
         const perfiles = await perfilesDeCuenta(userId);
 
-        if (perfiles.staff && perfiles.fichas.length > 0) {
+        // Fase AC: el perfil de paciente también lo da tener menores a cargo.
+        const tienePaciente = perfiles.fichas.length > 0 || perfiles.dependientes.length > 0;
+        if (perfiles.staff && tienePaciente) {
             req.session.user = {
                 idRole: null, id: userId, personaId: null, email: auth.email, role: null,
                 clinicaId: null, rol: null, esAdmin: false, perfiles: ['staff', 'paciente'],
@@ -394,7 +397,7 @@ exports.login = async (req, res) => {
             });
         }
         if (perfiles.staff) return iniciarStaff(req, res, auth, perfiles.staff, ['staff']);
-        if (perfiles.fichas.length > 0) return iniciarPaciente(req, res, auth, perfiles.fichas, ['paciente']);
+        if (tienePaciente) return await iniciarPaciente(req, res, auth, perfiles, ["paciente"]);
 
         // Sin perfil: dado de baja en todas sus clínicas, cuenta legacy sin backfill, o
         // un usuario sin ningún rol. No puede operar.
@@ -443,13 +446,25 @@ async function perfilesDeCuenta(userId) {
         staff,
         profesionalSinClinica: !staff && lista.some((p) => p.profesional?.[0]),
         fichas: await fichasPaciente(userId),
+        // Fase AC: menores a cargo (cuentas gestionadas).
+        dependientes: await dependientesDe(userId),
     };
 }
 
 // Sesión de paciente: la ficha "principal" (autoregistro o la más vieja) da idRole y
 // personaId por compatibilidad; lo del paciente se arma con todas sus fichas.
-function iniciarPaciente(req, res, auth, fichas, perfiles) {
+// Fase AC: un responsable sin ficha propia entra directo a la cuenta de su primer
+// menor a cargo (con ficha propia, la elige después desde "Mi familia").
+async function iniciarPaciente(req, res, auth, { fichas, dependientes }, perfiles) {
     const principal = fichas[0];
+    if (!principal) {
+        req.session.user = {
+            idRole: null, id: auth.id, personaId: null, email: auth.email, role: null,
+            clinicaId: null, rol: null, esAdmin: false, perfiles,
+        };
+        await actuarComo(req, dependientes[0].authId);
+        return res.json({ message: "Login exitoso", user: req.session.user });
+    }
     req.session.user = {
         idRole: principal.paciente.id, id: auth.id, personaId: principal.persona.id,
         email: auth.email, role: "paciente",
@@ -493,14 +508,16 @@ function iniciarStaff(req, res, auth, staff, perfiles) {
 // selector), con las clínicas de cada uno.
 exports.misPerfiles = async (req, res) => {
     try {
-        const { staff, fichas } = await perfilesDeCuenta(req.session.user.id);
+        const { staff, fichas, dependientes } = await perfilesDeCuenta(usuarioFamiliaReal(req).id);
         return res.json({
             activo: req.session.user.role === "paciente" ? "paciente" : (req.session.user.role ? "staff" : null),
             staff: staff && {
                 role: staff.profRow ? "profesional" : roleSinProfesional(staff.membresias),
                 clinicas: staff.membresias.map((m) => m.nombre).filter(Boolean),
             },
-            paciente: fichas.length > 0 ? { clinicas: fichas.map((f) => f.clinica).filter(Boolean) } : null,
+            paciente: fichas.length > 0 || dependientes.length > 0
+                ? { clinicas: fichas.map((f) => f.clinica).filter(Boolean), familia: dependientes.length }
+                : null,
         });
     } catch (err) {
         console.error("Error en perfiles:", err);
@@ -513,16 +530,18 @@ exports.misPerfiles = async (req, res) => {
 exports.selectPerfil = async (req, res) => {
     try {
         salirDeVista(req); // Fase Z: cambiar de perfil vuelve a la cuenta real
+        salirDeFamilia(req); // Fase AC: ídem desde la cuenta de un menor
         const u = req.session.user;
         const auth = { id: u.id, email: u.email };
-        const { staff, fichas } = await perfilesDeCuenta(u.id);
-        const disponibles = [staff && "staff", fichas.length > 0 && "paciente"].filter(Boolean);
+        const perfiles = await perfilesDeCuenta(u.id);
+        const { staff, fichas, dependientes } = perfiles;
+        const disponibles = [staff && "staff", (fichas.length > 0 || dependientes.length > 0) && "paciente"].filter(Boolean);
         if (!disponibles.includes(req.body.perfil)) {
             return res.status(403).json({ error: "Tu cuenta no tiene ese perfil." });
         }
         return req.body.perfil === "staff"
             ? iniciarStaff(req, res, auth, staff, disponibles)
-            : iniciarPaciente(req, res, auth, fichas, disponibles);
+            : await iniciarPaciente(req, res, auth, perfiles, disponibles);
     } catch (err) {
         console.error("Error en select-perfil:", err);
         return res.status(500).json({ error: "Error al elegir el perfil" });
@@ -819,7 +838,8 @@ exports.forgotPassword = async (req, res) => {
 exports.cambiarContrasena = async (req, res) => {
     try {
         const { actual, nueva } = req.body;
-        const userId = req.session.user.id;
+        // Fase AC: siempre la cuenta real (nunca la del menor que se está viendo).
+        const userId = usuarioFamiliaReal(req).id;
         if (actual === nueva) {
             return res.status(400).json({ error: 'La contraseña nueva tiene que ser distinta de la actual.' });
         }

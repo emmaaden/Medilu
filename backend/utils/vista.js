@@ -55,6 +55,8 @@ async function entrarEnVista(req, { rol, especialidad = null, pacienteId = null,
         e.status = 403;
         throw e;
     }
+    // Fase AC: no se combina con la cuenta de un menor elegida (utils/familia).
+    if (req.session.familiaReal) throw errorVista('Volvé a tu cuenta (salí de "Mi familia") antes de usar "Ver como".');
     if (!ROLES_VISTA.includes(rol)) throw errorVista('Rol inválido.');
     if (!real.clinicaId) throw errorVista('Elegí una clínica antes de usar "Ver como".');
 
