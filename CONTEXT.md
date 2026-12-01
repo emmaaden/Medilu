@@ -96,6 +96,15 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
 
 ## 7. Changelog
 
+### 2026-12-01 — Fase AD: obras sociales de Mendoza e importación de HC con progreso
+- **Catálogo:** se suman al catálogo global OSEP Mendoza (sigla OSEP), DAMSU, Andes Salud y Mutual
+  Luz y Fuerza (sigla MUTUALYF), con backfill de los pacientes que las tenían como texto
+  (`db/faseAD_obras_sociales_mendoza.sql`).
+- **Importación de HC** (`/dashboard/historias`): el archivo se manda en tandas (la primera de 5,
+  después de a 20) y se muestra «X de Y pacientes procesados» con barra. Antes era un único POST de
+  varios minutos que parecía colgado. Cada tanda deja su propio registro `importar_hc` en la bitácora.
+- ✅ **Migración `db/faseAD_obras_sociales_mendoza.sql` aplicada en DEV-Medilu y en producción (2026-12-01).**
+
 ### 2026-12-01 — Fase AC: gestión familiar (cuentas de menores a cargo de sus padres)
 - **Problema:** una cuenta de Auth tiene un solo email. Si un padre ya tenía cuenta y el profesional
   cargaba al hijo con ese email, el hijo quedaba sin cuenta (`email_en_uso`).

@@ -11,6 +11,10 @@
 -- rcta ("DAMSU - San Juan", "MUTUAL LUZ Y FUERZA (MUTUALYF)").
 --
 -- Idempotente: se puede correr más de una vez. Correr en DEV primero y después en prod.
+--
+-- Aplicada en DEV-Medilu y en producción el 2026-12-01. En prod no había pacientes
+-- con estas coberturas como texto (el backfill no tocó filas); el catálogo global
+-- quedó en 30 obras sociales activas.
 -- =============================================================================
 
 BEGIN;
