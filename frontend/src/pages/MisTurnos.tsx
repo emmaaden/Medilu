@@ -12,6 +12,7 @@ import {
   FileCheck2,
   FolderHeart,
   Stethoscope,
+  Users,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -143,7 +144,7 @@ export default function MisTurnos() {
                     {user.fullName || user.email}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
-                    {user.email}
+                    {user.familia ? `Cuenta a tu cargo · entrás con ${user.email}` : user.email}
                   </p>
                 </div>
               </div>
@@ -166,6 +167,11 @@ export default function MisTurnos() {
                 <Button asChild variant="outline" size="sm">
                   <Link to="/mis-estudios">
                     <FolderHeart /> Mis estudios
+                  </Link>
+                </Button>
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/mi-familia">
+                    <Users /> Mi familia
                   </Link>
                 </Button>
                 {user.perfiles?.includes("staff") && (

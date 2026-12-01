@@ -10,6 +10,9 @@ const nombre = z.string().trim().min(1, 'Nombre requerido').max(120, 'Nombre dem
 const emailOpcional = z.union([z.email('Email inválido'), z.literal('')]).optional();
 const textoOpcional = z.string().max(4000, 'Texto demasiado largo').optional();
 const idFlexible = z.union([z.string().min(1), z.number()]);
+// Fase AC: responsables de un menor (madre, padre, tutor).
+const parentesco = z.enum(['madre', 'padre', 'tutor', 'otro'], 'Parentesco inválido');
+const responsableAlta = z.object({ email: z.email('Email del responsable inválido'), parentesco: parentesco.optional() });
 // Query string: fecha 'YYYY-MM-DD' opcional y número de página (1..10000).
 const fechaQuery = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida (formato YYYY-MM-DD)').optional();
 const paginaQuery = z.string().regex(/^\d{1,4}$/, 'Página inválida').optional();
@@ -192,6 +195,8 @@ module.exports = {
             tratamiento: textoOpcional,
             dientes: z.array(dienteSchema).optional(),
             ...codificacion,
+            // Fase AC: menor a cargo de responsables (en vez del email propio).
+            responsables: z.array(responsableAlta).max(4, 'Hasta 4 responsables').optional(),
         }).refine((d) => d.nombre || d.fullName, { message: 'Nombre requerido', path: ['nombre'] }),
         saveData: z.object({
             dni,
@@ -232,6 +237,10 @@ module.exports = {
             dni,
             regenerar: z.boolean().optional(),
         }),
+        // Fase AC: responsables de un menor desde la ficha.
+        responsables: z.object({ dni }),
+        agregarResponsable: z.object({ dni, email: z.email('Email inválido'), parentesco: parentesco.optional() }),
+        quitarResponsable: z.object({ dni, email: z.email('Email inválido') }),
     },
 
     // Fase AB: centro de notificaciones del panel.
@@ -264,6 +273,24 @@ module.exports = {
             ...cobertura,
             aceptaTerminos: z.literal(true, 'Tenés que aceptar los Términos y la Política de privacidad'),
             versionLegal: z.string().trim().max(20).optional(),
+        }),
+    },
+
+    // Fase AC: gestión familiar (cuentas de menores a cargo de responsables).
+    familia: {
+        menor: z.object({ menor: z.uuid('Cuenta inválida') }),
+        actuar: z.object({ menor: z.uuid('Cuenta inválida').nullable() }),
+        responsable: z.object({
+            email: z.email('Email inválido'),
+            parentesco: parentesco.optional(),
+        }),
+        desvincular: z.object({ email: z.email('Email inválido') }),
+        verActivacion: z.object({
+            token: z.string().trim().min(20, 'Link inválido').max(100, 'Link inválido'),
+        }),
+        activar: z.object({
+            token: z.string().trim().min(20, 'Link inválido').max(100, 'Link inválido'),
+            password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').max(200).optional(),
         }),
     },
 

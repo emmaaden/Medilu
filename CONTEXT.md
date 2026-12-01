@@ -96,6 +96,31 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
 
 ## 7. Changelog
 
+### 2026-12-01 — Fase AC: gestión familiar (cuentas de menores a cargo de sus padres)
+- **Problema:** una cuenta de Auth tiene un solo email. Si un padre ya tenía cuenta y el profesional
+  cargaba al hijo con ese email, el hijo quedaba sin cuenta (`email_en_uso`).
+- **Cuenta gestionada:** el menor tiene su propia cuenta de Auth con un email interno que no recibe
+  correo (`menor-<uuid>@cuentas.medilu.invalid`) y una contraseña al azar que nadie conoce. Sus fichas
+  de todas las clínicas se agrupan por `persona.id_auth`, como las de cualquier paciente (Fase O).
+  Tablas `cuenta_gestionada`, `responsable_cuenta`, `desvinculacion_cuenta` y la función
+  `app_auth_id_por_email()` (solo service_role) en `db/faseAC_gestion_familiar.sql`.
+- **Quién vincula:** el profesional, en el alta («Lo gestionan sus padres o tutores», se propone solo
+  con < 18 años) o desde la ficha («Responsables»); y un responsable ya vinculado, desde «Mi familia»
+  (suma al otro progenitor). Si el email del responsable no tiene cuenta, se le crea una con contraseña
+  temporal. La misma persona cargada en otra clínica (mismo DNI + un responsable en común) se suma a la
+  misma cuenta gestionada. Nunca se puede quitar al último responsable.
+- **Sesión:** el responsable elige a quién ver (`POST /api/familia/actuar`). `session.user` pasa a
+  apuntar a la cuenta del menor y la identidad real queda en `session.familiaReal` (como «Ver como»).
+  `familiaVigente` revisa el vínculo en cada request. La bitácora registra al responsable como actor
+  y el cambio de contraseña usa siempre la cuenta real. Un responsable sin ficha propia entra directo
+  a la cuenta de su primer menor a cargo.
+- **Desvinculación** (solo la piden los responsables): se manda un link a `/activar-cuenta` al email
+  del menor (vence en 7 días) y se avisa a todos los responsables. Recién cuando el menor lo usa
+  (crea su contraseña) la cuenta deja de ser gestionada y los responsables pierden el acceso. Si ese
+  email ya tenía cuenta de la misma persona (mismo DNI), las fichas se mueven a esa cuenta.
+- ⚠️ **Aplicada solo en DEV-Medilu.** Hay que correr `db/faseAC_gestion_familiar.sql` en producción
+  antes de desplegar.
+
 ### 2026-10-07 — Ficha para la obra social y odontograma gráfico en los PDF
 - **Ficha para la obra social** (botón «Ficha obra social» en la ficha del paciente, Registro clínico):
   PDF con encabezado de la clínica y el profesional (nombre, especialidad, matrícula), datos del

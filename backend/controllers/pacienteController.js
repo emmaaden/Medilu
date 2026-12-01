@@ -35,6 +35,7 @@ const {
 } = require('../utils/codificacion');
 const { parseFechaNacimiento, calcEdad } = require('../utils/fechaNacimiento');
 const { areaEfectiva } = require('../utils/vista');
+const familia = require('../utils/familia');
 
 // Mensaje uniforme cuando la sesión no tiene (o perdió) el token de Supabase.
 const ERR_SESION = { status: 401, body: { error: 'Tu sesión expiró. Iniciá sesión de nuevo.' } };
@@ -135,6 +136,26 @@ async function insertRegistro(db, idPaciente, prof, body, cod) {
     return reg.id;
 }
 
+// Fase AC: el menor queda con una cuenta gestionada y sus responsables. No rompe el
+// alta si falla (se puede hacer después desde la ficha, "Responsables").
+async function cuentaDeMenor(req, personaId, dni, responsables, clinicaId) {
+    try {
+        const r = await familia.vincularMenor({
+            personaId,
+            dni,
+            responsables,
+            creadoPor: req.session.user.personaId || null,
+            agregadoPor: req.session.user.id,
+            clinicaId,
+        });
+        const { menorAuthId, ...cuenta } = r;
+        return cuenta;
+    } catch (e) {
+        console.error('Alta de menor: no se pudo crear la cuenta familiar:', e.message || e);
+        return { estado: 'error', error: e.esFamilia ? e.message : undefined };
+    }
+}
+
 // Fase V: paciente cargado sin email (no tiene cuenta): se le genera el código de
 // vinculación para que el profesional se lo dé. No rompe el alta si falla (el
 // código se puede pedir después desde la ficha).
@@ -155,6 +176,8 @@ async function conCodigoSiFaltaEmail(req, personaId, cuenta) {
 exports.regisPacient = async (req, res) => {
     try {
         const { dni, telefono, email, sexo, direccion, fechaNacimiento, obraSocial } = req.body;
+        // Fase AC: menor a cargo de responsables (madre, padre, tutor) en vez de email propio.
+        const responsables = Array.isArray(req.body.responsables) ? req.body.responsables.filter((r) => r && r.email) : [];
         // El panel manda nombre y apellido separados; los clientes viejos, `fullName`
         // todo junto (queda entero en `nombre`, como hasta ahora).
         const nombre = (req.body.nombre || req.body.fullName || '').trim();
@@ -251,7 +274,9 @@ exports.regisPacient = async (req, res) => {
                 direccion: direccion || null,
                 sexo: sexo || null,
                 fecha_nacimiento: fnac.fecha,
-                email: email || null,
+                // Email de contacto (recordatorios de turnos): el propio o, si es un
+                // menor a cargo, el de su primer responsable.
+                email: email || (responsables[0] && String(responsables[0].email).trim().toLowerCase()) || null,
                 clinica_id: prof.clinicaId,
             })
             .select('id')
@@ -282,9 +307,11 @@ exports.regisPacient = async (req, res) => {
                 idRegistro,
                 paciente: { nombre: fullName, dni },
             }),
-            crearCuentaPaciente({
-                personaId: persona.id, email, nombre, clinicaId: prof.clinicaId, esperarMail: false,
-            }).then((c) => conCodigoSiFaltaEmail(req, persona.id, c)),
+            responsables.length > 0 && !email
+                ? cuentaDeMenor(req, persona.id, dni, responsables, prof.clinicaId)
+                : crearCuentaPaciente({
+                    personaId: persona.id, email, nombre, clinicaId: prof.clinicaId, esperarMail: false,
+                }).then((c) => conCodigoSiFaltaEmail(req, persona.id, c)),
         ]);
 
         return res.status(201).json({ message: 'Paciente registrado con éxito', id_paciente: paciente.id, cuenta });
@@ -662,6 +689,8 @@ exports.getDataPacient = async (req, res) => {
             nroAfiliado: paciente.nro_afiliado || '',
             plan: paciente.plan || '',
             tieneCuenta: !!persona.id_auth,
+            // Fase AC: cuenta de un menor a cargo de responsables.
+            cuentaGestionada: await familia.esCuentaGestionada(persona.id_auth),
             fechaApertura,
             history,
         });
@@ -935,5 +964,145 @@ exports.listaPacientes = async (req, res) => {
     } catch (err) {
         console.error('Error listando los pacientes:', err);
         return res.status(500).json({ error: 'No se pudieron cargar los pacientes.' });
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Fase AC: responsables de un menor desde la ficha (rol profesional). El profesional
+// los ve en persona: puede sumarlos (si la ficha no tiene cuenta, se le crea una
+// gestionada) o sacar a uno cargado por error (nunca al último). La desvinculación
+// la piden solo los responsables, desde "Mi familia".
+// ---------------------------------------------------------------------------
+async function fichaDeLaClinica(req, res, dni) {
+    const clinicaId = req.session.user.clinicaId;
+    if (!clinicaId) {
+        res.status(400).json({ error: 'Tu usuario no tiene una clínica asignada.' });
+        return null;
+    }
+    const db = await getUserSupabase(req);
+    if (!db) {
+        res.status(ERR_SESION.status).json(ERR_SESION.body);
+        return null;
+    }
+    const { data: persona, error } = await db
+        .from('persona')
+        .select('id, id_auth, dni, nombre, apellido, paciente(id)')
+        .eq('dni', dni)
+        .eq('clinica_id', clinicaId)
+        .maybeSingle();
+    if (error) throw error;
+    if (!persona || !persona.paciente || !persona.paciente[0]) {
+        res.status(404).json({ error: 'Paciente no encontrado.' });
+        return null;
+    }
+    return persona;
+}
+
+async function respuestaResponsables(idAuth) {
+    const gestionada = await familia.esCuentaGestionada(idAuth);
+    const lista = gestionada ? await familia.responsablesDe(idAuth) : [];
+    return {
+        gestionada,
+        cuentaPropia: !!idAuth && !gestionada,
+        responsables: lista.map((r) => ({ email: r.email, nombre: r.nombre, parentesco: r.parentesco })),
+    };
+}
+
+function snapshotFicha(persona) {
+    return { nombre: [persona.nombre, persona.apellido].filter(Boolean).join(' '), dni: persona.dni };
+}
+
+// POST /pacient/responsables { dni }
+exports.listarResponsables = async (req, res) => {
+    try {
+        const persona = await fichaDeLaClinica(req, res, req.body.dni);
+        if (!persona) return;
+        return res.json(await respuestaResponsables(persona.id_auth));
+    } catch (err) {
+        console.error('Error en responsables:', err);
+        return res.status(500).json({ error: 'No se pudieron cargar los responsables.' });
+    }
+};
+
+// POST /pacient/responsables/agregar { dni, email, parentesco }
+exports.agregarResponsable = async (req, res) => {
+    try {
+        const persona = await fichaDeLaClinica(req, res, req.body.dni);
+        if (!persona) return;
+        const clinicaId = req.session.user.clinicaId;
+        const responsable = { email: req.body.email, parentesco: req.body.parentesco || null };
+
+        let resultado;
+        let idAuth = persona.id_auth;
+        if (!idAuth) {
+            // Sin cuenta: pasa a ser un menor a cargo (o se suma a su cuenta gestionada
+            // de otra clínica, si ese responsable ya lo tiene a cargo).
+            const r = await familia.vincularMenor({
+                personaId: persona.id,
+                dni: persona.dni,
+                responsables: [responsable],
+                creadoPor: req.session.user.personaId || null,
+                agregadoPor: req.session.user.id,
+                clinicaId,
+            });
+            idAuth = r.menorAuthId;
+            resultado = r.responsables[0];
+        } else if (await familia.esCuentaGestionada(idAuth)) {
+            resultado = await familia.agregarResponsable({
+                menorAuthId: idAuth,
+                ...responsable,
+                agregadoPor: req.session.user.id,
+                clinicaId,
+                esperarMail: true,
+            });
+        } else {
+            return res.status(409).json({
+                error: 'El paciente ya tiene su propia cuenta en Medilu: no se le pueden sumar responsables.',
+                code: 'CUENTA_PROPIA',
+            });
+        }
+        if (resultado.estado === 'error') {
+            return res.status(400).json({ error: resultado.error || 'No se pudo sumar al responsable.', ...(await respuestaResponsables(idAuth)) });
+        }
+
+        await registrarAcceso(req, {
+            accion: 'vincular_responsable',
+            idPaciente: persona.paciente[0].id,
+            paciente: snapshotFicha(persona),
+            detalle: { email: resultado.email, parentesco: responsable.parentesco },
+        });
+        return res.json({ resultado, ...(await respuestaResponsables(idAuth)) });
+    } catch (err) {
+        if (err.esFamilia) return res.status(err.status || 400).json({ error: err.message, code: err.code });
+        console.error('Error en agregar-responsable:', err);
+        return res.status(500).json({ error: 'No se pudo sumar al responsable.' });
+    }
+};
+
+// POST /pacient/responsables/quitar { dni, email }
+exports.quitarResponsable = async (req, res) => {
+    try {
+        const persona = await fichaDeLaClinica(req, res, req.body.dni);
+        if (!persona) return;
+        if (!(await familia.esCuentaGestionada(persona.id_auth))) {
+            return res.status(409).json({ error: 'Este paciente no tiene responsables.' });
+        }
+        const email = String(req.body.email).trim().toLowerCase();
+        const lista = await familia.responsablesDe(persona.id_auth);
+        const r = lista.find((x) => String(x.email || '').toLowerCase() === email);
+        if (!r) return res.status(404).json({ error: 'Esa persona no es responsable de este paciente.' });
+
+        await familia.quitarResponsable({ menorAuthId: persona.id_auth, responsableAuthId: r.authId });
+        await registrarAcceso(req, {
+            accion: 'quitar_responsable',
+            idPaciente: persona.paciente[0].id,
+            paciente: snapshotFicha(persona),
+            detalle: { email },
+        });
+        return res.json(await respuestaResponsables(persona.id_auth));
+    } catch (err) {
+        if (err.esFamilia) return res.status(err.status || 400).json({ error: err.message, code: err.code });
+        console.error('Error en quitar-responsable:', err);
+        return res.status(500).json({ error: 'No se pudo quitar al responsable.' });
     }
 };

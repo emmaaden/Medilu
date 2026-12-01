@@ -37,6 +37,8 @@ const MiHistoria = lazy(() => import("@/pages/MiHistoria"))
 const MisCertificados = lazy(() => import("@/pages/MisCertificados"))
 const MisEstudios = lazy(() => import("@/pages/MisEstudios"))
 const MiPerfil = lazy(() => import("@/pages/MiPerfil"))
+const MiFamilia = lazy(() => import("@/pages/MiFamilia"))
+const ActivarCuenta = lazy(() => import("@/pages/ActivarCuenta"))
 const ResetPassword = lazy(() => import("@/pages/ResetPassword"))
 const SeleccionarClinica = lazy(() => import("@/pages/SeleccionarClinica"))
 const ElegirPerfil = lazy(() => import("@/pages/ElegirPerfil"))
@@ -126,6 +128,7 @@ function App() {
           <Route path="/turnos" element={<Turnos />} />
           <Route path="/mis-turnos" element={<MisTurnos />} />
           <Route path="/mi-perfil" element={<MiPerfil />} />
+          <Route path="/mi-familia" element={<MiFamilia />} />
           <Route path="/mi-historia" element={<MiHistoria />} />
           <Route path="/mis-certificados" element={<MisCertificados />} />
           <Route path="/mis-estudios" element={<MisEstudios />} />
@@ -166,6 +169,8 @@ function App() {
 
         {/* reset-password: sin navbar/footer (flujo aislado tras el email) */}
         <Route path="/reset-password" element={<ResetPassword />} />
+        {/* Fase AC: el menor activa su cuenta desvinculada (link del email) */}
+        <Route path="/activar-cuenta" element={<ActivarCuenta />} />
         {/* Compatibilidad con enlaces legacy .html */}
         <Route path="/reset-password.html" element={<RedirectKeep to="/reset-password" />} />
         <Route path="/login.html" element={<RedirectKeep to="/login" />} />

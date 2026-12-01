@@ -37,6 +37,8 @@ const TITULOS: Record<string, string> = {
   "/reset-password": "Nueva contraseña",
   "/mis-turnos": "Mis turnos",
   "/mi-perfil": "Mi perfil",
+  "/mi-familia": "Mi familia",
+  "/activar-cuenta": "Activar mi cuenta",
   "/mi-historia": "Mi historia clínica",
   "/mis-certificados": "Mis certificados",
   "/mis-estudios": "Mis estudios",
