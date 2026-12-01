@@ -27,6 +27,10 @@
 --   Todo con RLS activada SIN políticas + REVOKE a anon/authenticated: solo el
 --   backend con service_role.
 --
+-- Verificado en producción (2026-12-01): la restricción de hc_acceso tenía exactamente
+-- las 19 acciones de la lista de abajo (la nueva las conserva y suma dos) y las tablas
+-- y la función no existían. Aplicada en DEV-Medilu y en producción el 2026-12-01.
+--
 -- Aditivo: tablas nuevas, no toca datos existentes.
 -- Idempotente: se puede correr más de una vez.
 -- Reversión: ver el bloque comentado al final.

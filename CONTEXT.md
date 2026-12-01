@@ -118,8 +118,7 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
   del menor (vence en 7 días) y se avisa a todos los responsables. Recién cuando el menor lo usa
   (crea su contraseña) la cuenta deja de ser gestionada y los responsables pierden el acceso. Si ese
   email ya tenía cuenta de la misma persona (mismo DNI), las fichas se mueven a esa cuenta.
-- ⚠️ **Aplicada solo en DEV-Medilu.** Hay que correr `db/faseAC_gestion_familiar.sql` en producción
-  antes de desplegar.
+- ✅ **Migración `db/faseAC_gestion_familiar.sql` aplicada en DEV-Medilu y en producción (2026-12-01).**
 
 ### 2026-10-07 — Ficha para la obra social y odontograma gráfico en los PDF
 - **Ficha para la obra social** (botón «Ficha obra social» en la ficha del paciente, Registro clínico):
