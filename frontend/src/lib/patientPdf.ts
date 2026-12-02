@@ -55,6 +55,8 @@ export type Paciente = {
   fechaApertura: string
   /** Fase O: clínicas donde el paciente tiene ficha (solo en "Mi historia"). */
   clinicas?: string[]
+  /** Fase AE: clínicas donde la HC se ve solo por lo compartido (y se pide la copia). */
+  clinicasASolicitud?: string[]
   history: HistoryEntry[]
 }
 

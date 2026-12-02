@@ -68,7 +68,7 @@ exports.obtenerClinica = async (req, res) => {
 
         const { data, error } = await supabase
             .from('clinica')
-            .select('nombre, slug, direccion, descripcion, turnos_online')
+            .select('nombre, slug, direccion, descripcion, turnos_online, acceso_hc_paciente')
             .eq('id', clinicaId)
             .maybeSingle();
         if (error) return errorDb(res, error);
@@ -94,7 +94,7 @@ exports.actualizarClinica = async (req, res) => {
             .from('clinica')
             .update({ direccion: direccion || null, descripcion: descripcion || null })
             .eq('id', clinicaId)
-            .select('nombre, slug, direccion, descripcion, turnos_online')
+            .select('nombre, slug, direccion, descripcion, turnos_online, acceso_hc_paciente')
             .single();
         if (error) return errorDb(res, error);
 
@@ -116,7 +116,7 @@ exports.actualizarTurnosOnline = async (req, res) => {
             .from('clinica')
             .update({ turnos_online: req.body.activo === true })
             .eq('id', clinicaId)
-            .select('nombre, slug, direccion, descripcion, turnos_online')
+            .select('nombre, slug, direccion, descripcion, turnos_online, acceso_hc_paciente')
             .single();
         if (error) return errorDb(res, error);
 
@@ -124,6 +124,29 @@ exports.actualizarTurnosOnline = async (req, res) => {
     } catch (err) {
         console.error('Error actualizando los turnos online:', err);
         return res.status(500).json({ error: 'Error al actualizar los turnos online' });
+    }
+};
+
+// PUT /admin/clinica/acceso-hc { modo } — Fase AE: cómo ve el paciente su HC.
+//   'automatico':  la ve en vivo en "Mi historia".
+//   'a_solicitud': ve solo lo que le comparten y puede pedir la copia (48 h).
+exports.actualizarAccesoHc = async (req, res) => {
+    try {
+        const clinicaId = req.session.user.clinicaId;
+        if (!clinicaId) return res.status(400).json({ error: 'No tenés una clínica activa.' });
+
+        const { data, error } = await supabase
+            .from('clinica')
+            .update({ acceso_hc_paciente: req.body.modo })
+            .eq('id', clinicaId)
+            .select('nombre, slug, direccion, descripcion, turnos_online, acceso_hc_paciente')
+            .single();
+        if (error) return errorDb(res, error);
+
+        return res.json({ message: 'Acceso a la historia clínica actualizado', clinica: data });
+    } catch (err) {
+        console.error('Error actualizando el acceso a la HC:', err);
+        return res.status(500).json({ error: 'Error al actualizar el acceso a la historia clínica' });
     }
 };
 

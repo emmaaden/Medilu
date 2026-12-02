@@ -122,6 +122,8 @@ module.exports = {
         }),
         // Fase N2: aparecer (o no) en la reserva pública de turnos.
         turnosOnline: z.object({ activo: z.boolean() }),
+        // Fase AE: cómo ve el paciente su historia clínica.
+        accesoHc: z.object({ modo: z.enum(['automatico', 'a_solicitud']) }),
     },
 
     clinica: {

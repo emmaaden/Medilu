@@ -38,6 +38,9 @@ const solicitarHcLimiter = rateLimit({
     message: { error: 'Hiciste demasiados pedidos. Probá de nuevo en un rato.' },
 });
 router.get('/hc-solicitudes', miCuentaController.misSolicitudesHc);
+// Fase AE: resúmenes y copias que le compartieron.
+router.get('/compartidos', miCuentaController.misCompartidos);
+router.get('/compartidos/:id', miCuentaController.verCompartido);
 router.post('/hc-solicitudes', solicitarHcLimiter, validate(schemas.miCuenta.solicitarHc), miCuentaController.solicitarHc);
 
 module.exports = router;

@@ -27,6 +27,7 @@ import { ACCION_LABEL } from "@/lib/auditoria"
 import { formatFechaHora } from "@/lib/fecha"
 import { SkeletonLista, SkeletonTarjetas, PageSkeleton } from "@/components/site/Skeletons"
 import { PedirCopiaHC } from "@/components/PedirCopiaHC"
+import { DocumentosCompartidos } from "@/components/DocumentosCompartidos"
 
 type Acceso = { id: number; fecha: string; actor: string; rol: string; accion: string; clinica?: string }
 
@@ -337,6 +338,16 @@ export default function MiHistoria() {
                 Historial de consultas
               </h3>
 
+              {/* Fase AE: de estas clínicas ve solo lo compartido y pide la copia. */}
+              {(paciente.clinicasASolicitud?.length ?? 0) > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {paciente.clinicasASolicitud!.join(", ")}{" "}
+                  {paciente.clinicasASolicitud!.length === 1 ? "comparte" : "comparten"} tu historia
+                  clínica a pedido: lo que te compartan aparece en "Documentos que te compartieron" y
+                  podés pedir la copia completa más abajo.
+                </p>
+              )}
+
               {paciente.history?.length ? (
                 <div className="mt-4 space-y-4">
                   {paciente.history.map((e, i) => (
@@ -422,7 +433,8 @@ export default function MiHistoria() {
                 </p>
               )}
 
-              {/* Fase AE: pedir la copia de la HC (Ley 26.529, art. 14). */}
+              {/* Fase AE: lo que le compartieron y pedir la copia (Ley 26.529, art. 14). */}
+              <DocumentosCompartidos />
               <PedirCopiaHC />
 
               <VincularHistoria onVinculada={cargarHistoria} />

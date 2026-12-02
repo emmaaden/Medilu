@@ -54,8 +54,26 @@ function getFichas(session) {
     return fichasDeSesion(session.user);
 }
 
+// Fase AE: fichas que el paciente ve en vivo (clínica en modo 'automatico') y nombres
+// de las clínicas en modo 'a_solicitud' (de esas ve solo lo compartido y pide la copia).
+async function fichasEnVivo(fichas) {
+    const ids = [...new Set(fichas.map((f) => f.clinicaId).filter(Boolean))];
+    const modo = new Map();
+    if (ids.length) {
+        const { data, error } = await supabase.from('clinica').select('id, acceso_hc_paciente').in('id', ids);
+        if (error) throw error;
+        for (const c of data || []) modo.set(c.id, c.acceso_hc_paciente);
+    }
+    const aSolicitud = (f) => f.clinicaId && modo.get(f.clinicaId) === 'a_solicitud';
+    return {
+        enVivo: fichas.filter((f) => !aSolicitud(f)),
+        clinicasASolicitud: [...new Set(fichas.filter(aSolicitud).map((f) => f.clinica).filter(Boolean))],
+    };
+}
+
 // Registros clínicos de todas las fichas, con la clínica de cada uno (más viejo primero).
 async function registrosDeFichas(fichas) {
+    if (fichas.length === 0) return [];
     const clinicaDe = new Map(fichas.map((f) => [f.paciente.id, f.clinica]));
     const { data, error } = await supabase
         .from('registro_clinico')
@@ -169,7 +187,9 @@ exports.exportHistoria = async (req, res) => {
         const fichas = await getFichas(req.session);
         if (fichas.length === 0) return res.status(404).json({ error: 'No encontramos tu ficha de paciente.' });
         const { persona, paciente } = fichas[0];
-        const registros = await registrosDeFichas(fichas);
+        // Fase AE: de las clínicas 'a_solicitud' la copia se pide (hc-solicitudes).
+        const { enVivo } = await fichasEnVivo(fichas);
+        const registros = await registrosDeFichas(enVivo);
 
         const doc = {
             formato: 'medilu.hc',
@@ -224,7 +244,9 @@ exports.getHistoria = async (req, res) => {
         const fichas = await getFichas(req.session);
         if (fichas.length === 0) return res.status(404).json({ error: 'No encontramos tu ficha de paciente.' });
         const { persona, paciente } = fichas[0];
-        const registros = await registrosDeFichas(fichas);
+        // Fase AE: solo las clínicas en modo 'automatico' muestran la HC en vivo.
+        const { enVivo, clinicasASolicitud } = await fichasEnVivo(fichas);
+        const registros = await registrosDeFichas(enVivo);
 
         const history = registros.map(r => ({
             clinica: r.clinicaNombre || '',
@@ -256,6 +278,7 @@ exports.getHistoria = async (req, res) => {
             fechaApertura,
             // Fase O: clínicas donde tiene ficha (las de los registros, para el encabezado).
             clinicas: [...new Set(fichas.map((f) => f.clinica).filter(Boolean))],
+            clinicasASolicitud,
             history,
         });
     } catch (err) {
@@ -345,7 +368,11 @@ exports.getPediatria = async (req, res) => {
         const fichas = await getFichas(req.session);
         if (fichas.length === 0) return res.status(404).json({ error: 'No encontramos tus datos.' });
         const { persona } = fichas[0];
-        const datos = await datosPediatricos(supabase, fichas.map((f) => f.paciente.id));
+        // Fase AE: solo de las clínicas en modo 'automatico' (el resto, por lo compartido).
+        const { enVivo } = await fichasEnVivo(fichas);
+        const datos = enVivo.length
+            ? await datosPediatricos(supabase, enVivo.map((f) => f.paciente.id))
+            : { perinatal: null, mediciones: [], vacunas: [], hitos: [], catalogo: null };
         return res.json({
             ...datos,
             nombre: [persona.nombre, persona.apellido].filter(Boolean).join(' '),
@@ -412,5 +439,80 @@ exports.solicitarHc = async (req, res) => {
     } catch (err) {
         console.error('Error en mi-cuenta/hc-solicitudes (POST):', err);
         return res.status(500).json({ error: 'No se pudo enviar el pedido.' });
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Fase AE (etapa 4): lo que le compartieron al paciente (resúmenes y copias).
+// GET /api/mi-cuenta/compartidos      -> { compartidos: [...] } (sin el contenido)
+// GET /api/mi-cuenta/compartidos/:id  -> { compartido: { ..., snapshot } }
+// Abrirlo lo marca como visto (la primera vez) y queda en la bitácora.
+// ---------------------------------------------------------------------------
+function serializarCompartidoPaciente(c, clinicaDe) {
+    return {
+        id: c.id,
+        tipo: c.tipo,
+        secciones: c.secciones || [],
+        clinica: clinicaDe.get(c.clinica_id) || '',
+        profesional: c.profesional_nombre || '',
+        creadoEn: c.creado_en,
+        visto: !!c.visto_en,
+        automatico: !c.compartido_por,
+        pedido: !!c.id_solicitud,
+    };
+}
+
+exports.misCompartidos = async (req, res) => {
+    try {
+        const fichas = await getFichas(req.session);
+        if (fichas.length === 0) return res.json({ compartidos: [] });
+        const clinicaDe = new Map(fichas.map((f) => [f.clinicaId, f.clinica]));
+        const { data, error } = await supabase
+            .from('hc_compartido')
+            .select('id, clinica_id, tipo, secciones, profesional_nombre, compartido_por, id_solicitud, creado_en, visto_en')
+            .in('id_paciente', fichas.map((f) => f.paciente.id))
+            .order('creado_en', { ascending: false })
+            .limit(100);
+        if (error) throw error;
+        return res.json({ compartidos: (data || []).map((c) => serializarCompartidoPaciente(c, clinicaDe)) });
+    } catch (err) {
+        console.error('Error en mi-cuenta/compartidos:', err);
+        return res.status(500).json({ error: 'No se pudieron cargar los documentos compartidos.' });
+    }
+};
+
+exports.verCompartido = async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) return res.status(404).json({ error: 'No encontramos ese documento.' });
+        const fichas = await getFichas(req.session);
+        const ficha = new Map(fichas.map((f) => [f.paciente.id, f]));
+        const { data: c, error } = await supabase
+            .from('hc_compartido')
+            .select('*')
+            .eq('id', id)
+            .in('id_paciente', [...ficha.keys()])
+            .maybeSingle();
+        if (error) throw error;
+        if (!c) return res.status(404).json({ error: 'No encontramos ese documento.' });
+
+        // "Ver como" (plataforma) es solo lectura: no lo marca como visto.
+        if (!c.visto_en && !req.session.vistaReal) {
+            await supabase.from('hc_compartido').update({ visto_en: new Date().toISOString() }).eq('id', c.id);
+        }
+        const f = ficha.get(c.id_paciente);
+        await registrarAcceso(req, {
+            accion: 'ver_compartido',
+            idPaciente: c.id_paciente,
+            paciente: { nombre: [f.persona.nombre, f.persona.apellido].filter(Boolean).join(' '), dni: f.persona.dni },
+            clinicaId: c.clinica_id,
+            detalle: { compartido: c.id, tipo: c.tipo },
+        });
+
+        const clinicaDe = new Map(fichas.map((x) => [x.clinicaId, x.clinica]));
+        return res.json({ compartido: { ...serializarCompartidoPaciente(c, clinicaDe), snapshot: c.snapshot } });
+    } catch (err) {
+        console.error('Error en mi-cuenta/compartidos/:id:', err);
+        return res.status(500).json({ error: 'No se pudo abrir el documento.' });
     }
 };
