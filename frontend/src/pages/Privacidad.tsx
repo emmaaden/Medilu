@@ -30,9 +30,10 @@ export default function Privacidad() {
                 Medilu, cuyos datos figuran al pie de esta página.
               </p>
               <p>
-                La <strong>historia clínica</strong> y demás información de salud que
-                cargan los profesionales pertenece al paciente y es responsabilidad del
-                profesional o la clínica que la registra (Ley 26.529). Respecto de esos
+                De la <strong>historia clínica</strong> y demás información de salud que
+                cargan los profesionales, el titular es el paciente (art. 14 de la Ley
+                26.529). El profesional o la clínica que la registra es su depositario:
+                responde por su contenido, su custodia y su entrega (art. 18). Respecto de esos
                 datos, Medilu actúa como prestador del servicio de tratamiento por
                 cuenta de la clínica (art. 25 de la Ley 25.326): los usa solo para
                 prestar el servicio y no los aplica a otra finalidad.
@@ -68,7 +69,8 @@ export default function Privacidad() {
               </li>
               <li>
                 <strong>Registro de accesos:</strong> quién consultó tu historia
-                clínica y cuándo. Podés verlo desde tu cuenta.
+                clínica y cuándo, y los pedidos de copia y documentos que te
+                compartieron. Podés verlo desde tu cuenta.
               </li>
               <li>
                 <strong>Dictado por voz (solo profesionales):</strong> el audio se
@@ -95,7 +97,10 @@ export default function Privacidad() {
           body: (
             <ul>
               <li>Gestionar tus turnos y enviarte la confirmación y el recordatorio por email.</li>
-              <li>Crear y mantener tu cuenta, y permitirte consultar tu historia clínica, certificados y estudios.</li>
+              <li>
+                Crear y mantener tu cuenta, y permitirte consultar tu historia clínica (o lo
+                que tu clínica te comparte), pedir su copia y ver tus certificados y estudios.
+              </li>
               <li>Permitir que los profesionales y la clínica que elegiste registren y consulten tu atención.</li>
               <li>Atender consultas, reclamos y solicitudes de arrepentimiento o baja.</li>
               <li>Proteger la seguridad del servicio y cumplir obligaciones legales.</li>
@@ -203,7 +208,8 @@ export default function Privacidad() {
               </ul>
               <p>
                 Desde tu cuenta podés ver y editar tu perfil, descargar tu historia
-                clínica y ver quién accedió a ella. Para el resto, escribinos a{" "}
+                clínica o lo que te compartieron, pedir la copia completa (ver el punto
+                siguiente) y ver quién accedió a ella. Para el resto, escribinos a{" "}
                 <a href={`mailto:${CONTACT_EMAIL}`} className={LINK}>
                   {CONTACT_EMAIL}
                 </a>{" "}
@@ -219,7 +225,53 @@ export default function Privacidad() {
           ),
         },
         {
-          title: "9. Seguridad",
+          title: "9. Tu historia clínica: cómo la ves y cómo pedir la copia",
+          body: (
+            <>
+              <p>
+                Como titular de tu historia clínica tenés derecho a pedir una copia, y
+                quien la guarda debe entregártela dentro de las{" "}
+                <strong>48 horas</strong> (art. 14 de la Ley 26.529). No tiene costo y no
+                hace falta que expliques para qué la querés.
+              </p>
+              <ul>
+                <li>
+                  <strong>Cómo la ves en tu cuenta:</strong> cada clínica elige si ves tus
+                  consultas apenas se cargan o si ves solo los resúmenes y copias que el
+                  profesional te comparte. Tus datos personales y tu derecho a la copia
+                  no dependen de esa elección.
+                </li>
+                <li>
+                  <strong>Pedir la copia:</strong> desde «Mi historia» podés pedirle la
+                  copia completa a cada clínica donde te atendés. Le avisamos al
+                  profesional y a la administración, y te avisamos por email cuando está
+                  lista. Si nadie la entrega dentro de las 48 horas,{" "}
+                  <strong>Medilu te la entrega automáticamente</strong> con todo lo
+                  registrado hasta ese momento.
+                </li>
+                <li>
+                  <strong>Documentos compartidos:</strong> cada resumen o copia que
+                  recibís lleva la fecha en que se generó y no cambia si después se
+                  cargan más consultas. Podés descargarlo en PDF.
+                </li>
+                <li>
+                  <strong>Menores de edad:</strong> la madre, el padre o el representante
+                  legal puede pedir la copia desde la cuenta del menor. Las demás
+                  personas habilitadas por el art. 19 de la Ley 26.529 (por ejemplo, el
+                  cónyuge o los herederos, en caso de fallecimiento o con autorización del
+                  paciente) deben pedirla directamente a la clínica.
+                </li>
+              </ul>
+              <p>
+                La copia que entrega Medilu es un documento digital. Si necesitás una
+                copia en papel autenticada por la institución, podés pedirla
+                directamente a la clínica: este servicio no reemplaza ese derecho.
+              </p>
+            </>
+          ),
+        },
+        {
+          title: "10. Seguridad",
           body: (
             <p>
               Aplicamos medidas técnicas y organizativas para proteger tus datos: acceso
@@ -231,7 +283,7 @@ export default function Privacidad() {
           ),
         },
         {
-          title: "10. Menores de edad",
+          title: "11. Menores de edad",
           body: (
             <p>
               Si el paciente es menor de 18 años, la cuenta debe crearla y usarla su
@@ -242,7 +294,7 @@ export default function Privacidad() {
           ),
         },
         {
-          title: "11. Cambios en esta política",
+          title: "12. Cambios en esta política",
           body: (
             <p>
               Si la modificamos, publicamos la nueva versión con su fecha. Si el cambio
@@ -252,7 +304,7 @@ export default function Privacidad() {
           ),
         },
         {
-          title: "12. Aviso legal (Disposición 10/2008)",
+          title: "13. Aviso legal (Disposición 10/2008)",
           body: <AvisoDatosPersonales className="text-sm leading-relaxed" />,
         },
       ]}

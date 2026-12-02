@@ -77,7 +77,36 @@ export default function Terminos() {
           ),
         },
         {
-          title: "4. Planes para profesionales y clínicas",
+          title: "4. Historia clínica",
+          body: (
+            <ul>
+              <li>
+                El paciente es el titular de su historia clínica; el profesional o la
+                clínica que la registra es su depositario y responde por ella (arts. 14
+                y 18 de la Ley 26.529). Medilu la guarda por cuenta de la clínica.
+              </li>
+              <li>
+                Cada clínica elige si sus pacientes ven la historia clínica en su cuenta
+                apenas se carga o solo lo que el profesional les comparte (un resumen con
+                las secciones que elija o la copia completa). Se cambia desde el panel de
+                administración.
+              </li>
+              <li>
+                El paciente puede pedir la copia completa desde su cuenta en cualquier
+                momento, y la clínica debe entregarla dentro de las 48 horas. Ese pedido
+                no se puede rechazar ni cancelar desde Medilu. Si nadie lo entrega en el
+                plazo, Medilu le entrega la copia al paciente automáticamente con todo lo
+                registrado: al usar el servicio, la clínica encarga y acepta esa entrega.
+              </li>
+              <li>
+                Lo que se comparte, se pide y se entrega queda en el registro de accesos,
+                que pueden ver el paciente y la clínica.
+              </li>
+            </ul>
+          ),
+        },
+        {
+          title: "5. Planes para profesionales y clínicas",
           body: (
             <ul>
               <li>
@@ -95,7 +124,8 @@ export default function Terminos() {
                 Si al terminar la prueba o el período pago no se contrata o renueva un
                 plan, la clínica queda en modo solo lectura: podés ver y exportar todos tus
                 datos, pero no cargar datos nuevos ni recibir turnos online. Exportar las
-                historias clínicas nunca depende del plan.
+                historias clínicas ni entregar la copia que pide un paciente nunca
+                dependen del plan.
               </li>
               <li>
                 El plan se contrata desde el panel de la clínica y se paga con Mercado
@@ -136,13 +166,14 @@ export default function Terminos() {
               <li>
                 El profesional declara tener matrícula vigente, es responsable de la
                 información clínica que registra, del secreto profesional y de informar
-                a sus pacientes sobre el tratamiento de sus datos.
+                a sus pacientes sobre el tratamiento de sus datos. Las obligaciones sobre
+                la historia clínica están en el punto 4.
               </li>
             </ul>
           ),
         },
         {
-          title: "5. Uso aceptable",
+          title: "6. Uso aceptable",
           body: (
             <p>
               No podés usar el servicio para fines ilegales, cargar datos de terceros
@@ -154,7 +185,7 @@ export default function Terminos() {
           ),
         },
         {
-          title: "6. Propiedad intelectual",
+          title: "7. Propiedad intelectual",
           body: (
             <>
               <p>
@@ -175,7 +206,7 @@ export default function Terminos() {
           ),
         },
         {
-          title: "7. Disponibilidad y responsabilidad",
+          title: "8. Disponibilidad y responsabilidad",
           body: (
             <>
               <p>
@@ -197,7 +228,7 @@ export default function Terminos() {
           ),
         },
         {
-          title: "8. Cambios en estos términos",
+          title: "9. Cambios en estos términos",
           body: (
             <p>
               Si cambiamos estos términos publicamos la nueva versión con su fecha y, si
@@ -208,7 +239,7 @@ export default function Terminos() {
           ),
         },
         {
-          title: "9. Ley aplicable y reclamos",
+          title: "10. Ley aplicable y reclamos",
           body: (
             <>
               <p>

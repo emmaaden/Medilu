@@ -37,8 +37,8 @@ export function datoNegocio(valor: string) {
  * usuario (para poder probar qué versión aceptó). Cambiala al modificar Términos o
  * Privacidad, junto con LEGAL_UPDATED.
  */
-export const LEGAL_VERSION = "2026-10-06"
-export const LEGAL_UPDATED = "17 de octubre de 2026"
+export const LEGAL_VERSION = "2026-12-02"
+export const LEGAL_UPDATED = "2 de diciembre de 2026"
 
 /**
  * Formulario oficial de reclamos de consumo. La Res. SCI 274/2021 que obligaba a
