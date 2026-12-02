@@ -52,6 +52,11 @@ export const ACCION_LABEL: Record<string, string> = {
   codigo_vinculacion: "Pidió el código de vinculación",
   vincular_historia: "El paciente vinculó su historia a su cuenta",
   editar_datos_paciente: "Corrigió los datos del paciente",
+  // Fase AE: acceso del paciente a su HC.
+  solicitar_hc: "El paciente pidió una copia de su historia clínica",
+  entregar_hc: "Entregó la copia de la historia clínica",
+  compartir_hc: "Compartió la historia clínica con el paciente",
+  ver_compartido: "El paciente abrió lo que le compartieron",
 }
 
 export type Revision = {
