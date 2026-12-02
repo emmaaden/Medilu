@@ -42,8 +42,13 @@ function requireFeature(feature) {
 }
 
 // POST que solo LEEN (consultas heredadas con body). No se bloquean en solo lectura.
+// Fase AE: compartir la HC con el paciente también pasa: es entregarle una copia de
+// lo que ya está cargado (como exportar), no cargar nada nuevo, y su derecho a la
+// copia (Ley 26.529, art. 14) no depende de que la clínica tenga el plan al día.
 const POST_DE_LECTURA = new Set([
     '/pacient/get-data-pacient',
+    '/pacient/compartir-hc/opciones',
+    '/pacient/compartir-hc',
 ]);
 
 // Solo lectura: con la suscripción vencida, el staff puede leer y exportar, pero no

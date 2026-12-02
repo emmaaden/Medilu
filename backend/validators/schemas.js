@@ -241,6 +241,17 @@ module.exports = {
         responsables: z.object({ dni }),
         agregarResponsable: z.object({ dni, email: z.email('Email inválido'), parentesco: parentesco.optional() }),
         quitarResponsable: z.object({ dni, email: z.email('Email inválido') }),
+        // Fase AE: compartir la HC con el paciente (resumen por secciones o copia completa).
+        compartirOpciones: z.object({ dni }),
+        compartirHc: z.object({
+            dni,
+            tipo: z.enum(['resumen', 'copia_completa']),
+            secciones: z.array(z.enum(['registros', 'diagnosticos', 'practicas', 'odontograma',
+                'crecimiento', 'vacunas', 'desarrollo', 'perinatal'])).max(8).optional(),
+            desde: fechaQuery,
+            hasta: fechaQuery,
+            resumen: z.string().max(10000, 'El resumen es demasiado largo (máximo 10.000 caracteres).').optional(),
+        }),
     },
 
     // Fase AB: centro de notificaciones del panel.

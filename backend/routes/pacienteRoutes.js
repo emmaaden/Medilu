@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const pacienteController = require('../controllers/pacienteController');
 const linkDatosController = require('../controllers/linkDatosController');
+const hcCompartidoController = require('../controllers/hcCompartidoController');
 const { requireRole } = require('../middleware/auth');
 const { validate } = require('../middleware/validate');
 const schemas = require('../validators/schemas');
@@ -31,5 +32,8 @@ router.post('/responsables', validate(schemas.pacient.responsables), pacienteCon
 router.post('/responsables/agregar', validate(schemas.pacient.agregarResponsable), pacienteController.agregarResponsable);
 router.post('/responsables/quitar', validate(schemas.pacient.quitarResponsable), pacienteController.quitarResponsable);
 router.get('/lista', validate(schemas.pacient.lista, 'query'), pacienteController.listaPacientes);
+// Fase AE: compartir la HC con el paciente (resumen por secciones o copia completa).
+router.post('/compartir-hc/opciones', validate(schemas.pacient.compartirOpciones), hcCompartidoController.opciones);
+router.post('/compartir-hc', validate(schemas.pacient.compartirHc), hcCompartidoController.compartir);
 
 module.exports = router;

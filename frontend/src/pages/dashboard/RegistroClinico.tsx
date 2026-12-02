@@ -27,6 +27,7 @@ import {
   Link2,
   Users,
   FileCheck2,
+  Share2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -51,6 +52,7 @@ import {
 import { Odontogram, type Diente } from "@/components/dashboard/Odontogram"
 import { FichaObraSocialDialog } from "@/components/dashboard/FichaObraSocialDialog"
 import { LinkDatosDialog } from "@/components/dashboard/LinkDatosDialog"
+import { CompartirHCDialog } from "@/components/dashboard/CompartirHCDialog"
 import {
   ResponsablesDialog,
   ResponsablesFields,
@@ -818,11 +820,13 @@ function EnviarAccesoDialog({
   open,
   onOpenChange,
   onEnviado,
+  onCompartir,
 }: {
   paciente: Paciente
   open: boolean
   onOpenChange: (o: boolean) => void
   onEnviado: () => void
+  onCompartir: () => void
 }) {
   // El contenido se desmonta al cerrar, así que cada apertura arranca de cero.
   return (
@@ -832,6 +836,7 @@ function EnviarAccesoDialog({
           paciente={paciente}
           onClose={() => onOpenChange(false)}
           onEnviado={onEnviado}
+          onCompartir={onCompartir}
         />
       </DialogContent>
     </Dialog>
@@ -842,11 +847,19 @@ function EnviarAccesoContenido({
   paciente,
   onClose,
   onEnviado,
+  onCompartir,
 }: {
   paciente: Paciente
   onClose: () => void
   onEnviado: () => void
+  onCompartir: () => void
 }) {
+  // Fase AE: al darle acceso, ofrecer compartirle un resumen o la copia completa.
+  const botonCompartir = (
+    <Button type="button" variant="outline" onClick={onCompartir}>
+      <Share2 /> Compartir su historia
+    </Button>
+  )
   const [email, setEmail] = useState(paciente.email || "")
   const [enviando, setEnviando] = useState(false)
   const [resultado, setResultado] = useState<{ cuenta: CuentaPaciente; email: string } | null>(null)
@@ -887,6 +900,7 @@ function EnviarAccesoContenido({
         <>
           <AccesoResultado cuenta={resultado.cuenta} email={resultado.email} />
           <DialogFooter>
+            {botonCompartir}
             <Button onClick={onClose}>Listo</Button>
           </DialogFooter>
         </>
@@ -932,6 +946,7 @@ function EnviarAccesoContenido({
             <div className="space-y-4 pt-2">
               <CodigoVinculacionFicha dni={paciente.dni} />
               <DialogFooter>
+                {botonCompartir}
                 <Button type="button" variant="outline" onClick={onClose}>
                   Cerrar
                 </Button>
@@ -1208,6 +1223,7 @@ function BuscarPaciente({
   const [enviarAcceso, setEnviarAcceso] = useState(false)
   const [linkDatos, setLinkDatos] = useState(false)
   const [responsablesAbierto, setResponsablesAbierto] = useState(false)
+  const [compartir, setCompartir] = useState(false)
 
   async function guardarCobertura() {
     if (!paciente || !editCob) return
@@ -1300,7 +1316,9 @@ function BuscarPaciente({
         ...(isOdonto ? { dientes } : {}),
         ...codificacionPayload(codificacion),
       })
-      toast.success("Consulta guardada")
+      toast.success("Consulta guardada", {
+        action: { label: "Compartir con el paciente", onClick: () => setCompartir(true) },
+      })
       setSintomas("")
       setDiagnostico("")
       setTratamiento("")
@@ -1383,6 +1401,9 @@ function BuscarPaciente({
               <Users /> Responsables
             </Button>
           )}
+          <Button variant="outline" onClick={() => setCompartir(true)}>
+            <Share2 /> Compartir con el paciente
+          </Button>
           <Button variant="outline" onClick={() => setLinkDatos(true)}>
             <Link2 /> Pedir datos
           </Button>
@@ -1571,7 +1592,13 @@ ${t}` : t))
         open={enviarAcceso}
         onOpenChange={setEnviarAcceso}
         onEnviado={() => setPaciente({ ...paciente, tieneCuenta: true })}
+        onCompartir={() => {
+          setEnviarAcceso(false)
+          setCompartir(true)
+        }}
       />
+
+      <CompartirHCDialog paciente={paciente} open={compartir} onOpenChange={setCompartir} />
 
       <LinkDatosDialog paciente={paciente} open={linkDatos} onOpenChange={setLinkDatos} />
 
