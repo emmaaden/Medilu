@@ -26,6 +26,7 @@ import { CodificacionResumen } from "@/components/form/CodificacionEditor"
 import { ACCION_LABEL } from "@/lib/auditoria"
 import { formatFechaHora } from "@/lib/fecha"
 import { SkeletonLista, SkeletonTarjetas, PageSkeleton } from "@/components/site/Skeletons"
+import { PedirCopiaHC } from "@/components/PedirCopiaHC"
 
 type Acceso = { id: number; fecha: string; actor: string; rol: string; accion: string; clinica?: string }
 
@@ -420,6 +421,9 @@ export default function MiHistoria() {
                   No hay consultas registradas.
                 </p>
               )}
+
+              {/* Fase AE: pedir la copia de la HC (Ley 26.529, art. 14). */}
+              <PedirCopiaHC />
 
               <VincularHistoria onVinculada={cargarHistoria} />
 

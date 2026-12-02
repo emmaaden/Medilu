@@ -21,7 +21,8 @@ const { serializarCodificacion, SELECT_CODIFICACION } = require('../utils/codifi
 const { fichasDeSesion } = require('../utils/fichasPaciente');
 const { datosPediatricos } = require('./pediatriaController');
 const { canjearCodigoVinculacion } = require('../utils/cuentaPaciente');
-const { registrarAcceso } = require('../utils/bitacora');
+const { registrarAcceso, nombreActor } = require('../utils/bitacora');
+const hcSolicitudes = require('../utils/hcSolicitudes');
 const { parseFechaNacimiento, calcEdad } = require('../utils/fechaNacimiento');
 
 // Campos de persona que el paciente puede editar (NO dni / id_auth / clinica_id).
@@ -354,5 +355,62 @@ exports.getPediatria = async (req, res) => {
     } catch (err) {
         console.error('Error en mi-cuenta/pediatria:', err);
         return res.status(500).json({ error: 'No se pudieron cargar tus datos de crecimiento y vacunas.' });
+    }
+};
+
+// ---------------------------------------------------------------------------
+// Fase AE (etapa 3): pedidos de copia de la HC (Ley 26.529, art. 14: a simple pedido,
+// dentro de las 48 h). Ver utils/hcSolicitudes.js.
+// GET  /api/mi-cuenta/hc-solicitudes -> { clinicas: [{ clinicaId, clinica }], solicitudes: [...] }
+// POST /api/mi-cuenta/hc-solicitudes { clinicaId } -> { solicitud, existente }
+// ---------------------------------------------------------------------------
+exports.misSolicitudesHc = async (req, res) => {
+    try {
+        const fichas = await getFichas(req.session);
+        if (fichas.length === 0) return res.json({ clinicas: [], solicitudes: [] });
+        const { data, error } = await supabase
+            .from('hc_solicitud')
+            .select('*')
+            .in('id_paciente', fichas.map((f) => f.paciente.id))
+            .order('creado_en', { ascending: false })
+            .limit(50);
+        if (error) throw error;
+        const clinicaDe = new Map(fichas.map((f) => [f.clinicaId, f.clinica]));
+        return res.json({
+            clinicas: fichas.filter((f) => f.clinicaId).map((f) => ({ clinicaId: f.clinicaId, clinica: f.clinica || '' })),
+            solicitudes: (data || []).map((s) => ({ ...hcSolicitudes.serializar(s), clinica: clinicaDe.get(s.clinica_id) || '' })),
+        });
+    } catch (err) {
+        console.error('Error en mi-cuenta/hc-solicitudes (GET):', err);
+        return res.status(500).json({ error: 'No se pudieron cargar tus pedidos.' });
+    }
+};
+
+exports.solicitarHc = async (req, res) => {
+    try {
+        const fichas = await getFichas(req.session);
+        const ficha = fichas.find((f) => f.clinicaId && f.clinicaId === req.body.clinicaId);
+        if (!ficha) return res.status(404).json({ error: 'No tenés una historia clínica en ese lugar.' });
+
+        // Con la cuenta de un menor elegida (Fase AC), quien pide es el responsable.
+        const real = req.session.familiaReal;
+        const r = await hcSolicitudes.crearSolicitud({
+            ficha,
+            solicitadoPor: (real && real.id) || req.session.user.id || null,
+            solicitanteNombre: (await nombreActor(req)) || null,
+        });
+        if (!r.existente) {
+            await registrarAcceso(req, {
+                accion: 'solicitar_hc',
+                idPaciente: ficha.paciente.id,
+                paciente: { nombre: [ficha.persona.nombre, ficha.persona.apellido].filter(Boolean).join(' '), dni: ficha.persona.dni },
+                clinicaId: ficha.clinicaId, // la de la ficha: así la clínica lo ve en su auditoría
+                detalle: { solicitud: r.solicitud.id },
+            });
+        }
+        return res.status(r.existente ? 200 : 201).json({ ...r, solicitud: { ...r.solicitud, clinica: ficha.clinica || '' } });
+    } catch (err) {
+        console.error('Error en mi-cuenta/hc-solicitudes (POST):', err);
+        return res.status(500).json({ error: 'No se pudo enviar el pedido.' });
     }
 };

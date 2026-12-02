@@ -61,6 +61,7 @@ const TITULOS: Record<string, string> = {
   "/dashboard/certificados": "Certificados · Panel",
   "/dashboard/historias": "Historias clínicas · Panel",
   "/dashboard/estudios": "Estudios · Panel",
+  "/dashboard/pedidos-hc": "Pedidos de historia clínica · Panel",
   "/dashboard/auditoria": "Auditoría · Panel",
   "/dashboard/autorizaciones": "Autorizaciones · Panel",
   "/dashboard/plan": "Plan · Panel",

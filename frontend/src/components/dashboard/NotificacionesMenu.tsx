@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Bell, BellOff, CalendarPlus, CalendarX, UserCheck } from "lucide-react"
+import { Bell, BellOff, CalendarPlus, CalendarX, FileCheck, FileClock, UserCheck } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -16,7 +16,13 @@ import { api } from "@/lib/api"
  * Ver backend/controllers/notificacionController.js.
  */
 
-type Tipo = "turno_nuevo" | "turno_cancelado" | "datos_paciente"
+type Tipo =
+  | "turno_nuevo"
+  | "turno_cancelado"
+  | "datos_paciente"
+  | "hc_solicitud"
+  | "hc_solicitud_por_vencer"
+  | "hc_entregada_auto"
 
 type Notificacion = {
   id: number
@@ -33,7 +39,14 @@ const ICONO: Record<Tipo, typeof Bell> = {
   turno_nuevo: CalendarPlus,
   turno_cancelado: CalendarX,
   datos_paciente: UserCheck,
+  // Fase AE: pedidos de copia de la HC.
+  hc_solicitud: FileClock,
+  hc_solicitud_por_vencer: FileClock,
+  hc_entregada_auto: FileCheck,
 }
+
+// Las que piden atención se resaltan en rojo.
+const URGENTE: Tipo[] = ["turno_cancelado", "hc_solicitud_por_vencer"]
 
 const CADA_MS = 60_000
 
@@ -140,7 +153,8 @@ export function NotificacionesMenu() {
               <BellOff className="mx-auto size-6 text-muted-foreground" />
               <p className="mt-2 text-sm font-medium">No tenés notificaciones</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Acá vas a ver los turnos online y los datos que carguen tus pacientes.
+                Acá vas a ver los turnos online, los datos que carguen tus pacientes y sus
+                pedidos de historia clínica.
               </p>
             </div>
           ) : (
@@ -160,7 +174,7 @@ export function NotificacionesMenu() {
                       <span
                         className={cn(
                           "mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg",
-                          n.tipo === "turno_cancelado"
+                          URGENTE.includes(n.tipo)
                             ? "bg-destructive/10 text-destructive"
                             : "bg-primary/10 text-primary"
                         )}

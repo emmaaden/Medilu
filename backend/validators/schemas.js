@@ -252,6 +252,9 @@ module.exports = {
             hasta: fechaQuery,
             resumen: z.string().max(10000, 'El resumen es demasiado largo (máximo 10.000 caracteres).').optional(),
         }),
+        entregarSolicitud: z.object({
+            nota: z.string().max(10000, 'La nota es demasiado larga (máximo 10.000 caracteres).').optional(),
+        }),
     },
 
     // Fase AB: centro de notificaciones del panel.
@@ -319,6 +322,10 @@ module.exports = {
         }),
         vincularHistoria: z.object({
             codigo: z.string().trim().min(1, 'Ingresá el código').max(20, 'Código demasiado largo'),
+        }),
+        // Fase AE: pedir la copia de la HC a una de sus clínicas.
+        solicitarHc: z.object({
+            clinicaId: z.uuid('Elegí el lugar de atención'),
         }),
     },
 

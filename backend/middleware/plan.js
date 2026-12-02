@@ -50,6 +50,10 @@ const POST_DE_LECTURA = new Set([
     '/pacient/compartir-hc/opciones',
     '/pacient/compartir-hc',
 ]);
+// Igual que arriba, para rutas con id: entregar la copia que pidió el paciente.
+const POST_DE_LECTURA_RE = [
+    /^\/pacient\/hc-solicitudes\/\d+\/entregar$/,
+];
 
 // Solo lectura: con la suscripción vencida, el staff puede leer y exportar, pero no
 // escribir. Se monta sobre los prefijos de datos de la clínica (ver index.js).
@@ -59,7 +63,8 @@ async function soloLectura(req, res, next) {
         const u = req.session && req.session.isAuthenticated && req.session.user;
         // Sin sesión, paciente o staff sin clínica elegida: decide cada ruta.
         if (!u || !ROLES_STAFF.includes(u.role) || !u.clinicaId) return next();
-        if (POST_DE_LECTURA.has(req.originalUrl.split('?')[0])) return next();
+        const ruta = req.originalUrl.split('?')[0];
+        if (POST_DE_LECTURA.has(ruta) || POST_DE_LECTURA_RE.some((re) => re.test(ruta))) return next();
 
         const pc = await planDeRequest(req);
         if (pc && !pc.soloLectura) return next();

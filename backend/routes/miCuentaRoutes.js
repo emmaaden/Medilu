@@ -31,5 +31,13 @@ const vincularLimiter = rateLimit({
     message: { error: 'Hiciste demasiados intentos. Esperá 15 minutos y probá de nuevo.' },
 });
 router.post('/vincular-historia', vincularLimiter, validate(schemas.miCuenta.vincularHistoria), miCuentaController.vincularHistoria);
+// Fase AE: pedir la copia de la HC a una clínica (uno pendiente por ficha; 48 h).
+const solicitarHcLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    message: { error: 'Hiciste demasiados pedidos. Probá de nuevo en un rato.' },
+});
+router.get('/hc-solicitudes', miCuentaController.misSolicitudesHc);
+router.post('/hc-solicitudes', solicitarHcLimiter, validate(schemas.miCuenta.solicitarHc), miCuentaController.solicitarHc);
 
 module.exports = router;

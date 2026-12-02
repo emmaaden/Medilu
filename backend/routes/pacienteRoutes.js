@@ -35,5 +35,8 @@ router.get('/lista', validate(schemas.pacient.lista, 'query'), pacienteControlle
 // Fase AE: compartir la HC con el paciente (resumen por secciones o copia completa).
 router.post('/compartir-hc/opciones', validate(schemas.pacient.compartirOpciones), hcCompartidoController.opciones);
 router.post('/compartir-hc', validate(schemas.pacient.compartirHc), hcCompartidoController.compartir);
+// Fase AE (etapa 3): pedidos de copia del paciente (bandeja y entrega).
+router.get('/hc-solicitudes', hcCompartidoController.listarSolicitudes);
+router.post('/hc-solicitudes/:id/entregar', validate(schemas.pacient.entregarSolicitud), hcCompartidoController.entregarSolicitud);
 
 module.exports = router;

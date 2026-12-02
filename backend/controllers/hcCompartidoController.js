@@ -12,6 +12,7 @@ const { getUserSupabase } = require('../middleware/userSupabase');
 const { registrarAcceso, nombreActor } = require('../utils/bitacora');
 const { nombreClinica } = require('../utils/cuentaPaciente');
 const { SECCIONES, contarSecciones, armarSnapshot } = require('../utils/hcCompartir');
+const { entregarSolicitud } = require('../utils/hcSolicitudes');
 
 const ERR_SESION = { error: 'Tu sesión expiró. Iniciá sesión de nuevo.' };
 
@@ -152,5 +153,90 @@ exports.compartir = async (req, res) => {
     } catch (err) {
         console.error('Error en compartir-hc:', err);
         return res.status(500).json({ error: 'No se pudo compartir la historia clínica.' });
+    }
+};
+
+// ===========================================================================
+// Fase AE (etapa 3): pedidos de copia del paciente. Ver utils/hcSolicitudes.js.
+// ===========================================================================
+
+// GET /pacient/hc-solicitudes -> { pendientes: [...], entregadas: [...] } de la clínica.
+exports.listarSolicitudes = async (req, res) => {
+    try {
+        const clinicaId = req.session.user.clinicaId;
+        if (!clinicaId) return res.status(400).json({ error: 'Tu usuario no tiene una clínica asignada.' });
+
+        const select = `id, estado, creado_en, vence_en, entregada_en, solicitante_nombre,
+            paciente:id_paciente ( persona:id_persona ( nombre, apellido, dni ) ),
+            entregador:entregada_por ( nombre, apellido )`;
+        const [pend, entr] = await Promise.all([
+            supabase.from('hc_solicitud').select(select).eq('clinica_id', clinicaId).eq('estado', 'pendiente')
+                .order('vence_en', { ascending: true }),
+            supabase.from('hc_solicitud').select(select).eq('clinica_id', clinicaId).neq('estado', 'pendiente')
+                .order('entregada_en', { ascending: false }).limit(20),
+        ]);
+        if (pend.error) throw pend.error;
+        if (entr.error) throw entr.error;
+
+        const fila = (s) => {
+            const p = s.paciente && s.paciente.persona;
+            return {
+                id: s.id,
+                estado: s.estado,
+                creadoEn: s.creado_en,
+                venceEn: s.vence_en,
+                entregadaEn: s.entregada_en,
+                solicitante: s.solicitante_nombre || '',
+                paciente: p ? [p.nombre, p.apellido].filter(Boolean).join(' ') : '',
+                dni: (p && p.dni) || '',
+                entregadaPor: s.entregador ? [s.entregador.nombre, s.entregador.apellido].filter(Boolean).join(' ') : '',
+            };
+        };
+        return res.json({ pendientes: (pend.data || []).map(fila), entregadas: (entr.data || []).map(fila) });
+    } catch (err) {
+        console.error('Error en hc-solicitudes (GET):', err);
+        return res.status(500).json({ error: 'No se pudieron cargar los pedidos de historia clínica.' });
+    }
+};
+
+// POST /pacient/hc-solicitudes/:id/entregar { nota? } -> entrega la copia completa.
+exports.entregarSolicitud = async (req, res) => {
+    try {
+        const u = req.session.user;
+        const clinicaId = u.clinicaId;
+        if (!clinicaId) return res.status(400).json({ error: 'Tu usuario no tiene una clínica asignada.' });
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Pedido inválido.' });
+        const db = await getUserSupabase(req);
+        if (!db) return res.status(401).json(ERR_SESION);
+
+        const { data: solicitud, error } = await supabase
+            .from('hc_solicitud')
+            .select('*')
+            .eq('id', id)
+            .eq('clinica_id', clinicaId)
+            .maybeSingle();
+        if (error) throw error;
+        if (!solicitud) return res.status(404).json({ error: 'No encontramos ese pedido.' });
+        if (solicitud.estado !== 'pendiente') return res.status(409).json({ error: 'Ese pedido ya se entregó.' });
+
+        const r = await entregarSolicitud({
+            db,
+            solicitud,
+            actor: { personaId: u.personaId || null, idProfesional: u.idRole || null, nombre: await nombreActor(req) },
+            notaTexto: (req.body.nota || '').trim() || null,
+        });
+        if (!r) return res.status(409).json({ error: 'Ese pedido ya se entregó.' });
+
+        await registrarAcceso(req, {
+            accion: 'entregar_hc',
+            idPaciente: solicitud.id_paciente,
+            paciente: r.paciente,
+            detalle: { solicitud: solicitud.id },
+        });
+        return res.json({ ok: true });
+    } catch (err) {
+        console.error('Error en hc-solicitudes/entregar:', err);
+        return res.status(err.status || 500).json({ error: err.status ? err.message : 'No se pudo entregar la copia.' });
     }
 };
