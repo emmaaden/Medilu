@@ -13,6 +13,7 @@ import { SelectField } from "@/components/form/SelectField"
 import { Cie10Select } from "@/components/form/Cie10Select"
 import { Container } from "@/components/site/Section"
 import { AutorizacionesLista } from "@/components/dashboard/AutorizacionesLista"
+import { PacienteSelector, type PacienteElegido } from "@/components/dashboard/PacienteSelector"
 import { api, ApiError } from "@/lib/api"
 import { usePracticas } from "@/lib/catalogos"
 import { tamanioLegible } from "@/lib/autorizaciones"
@@ -22,7 +23,6 @@ const MAX_ADJUNTOS = 5
 const MAX_BYTES = 10 * 1024 * 1024
 
 const formVacio = {
-  dni: "",
   idPractica: "",
   pieza: "",
   cantidad: "1",
@@ -35,7 +35,12 @@ const formVacio = {
 export default function Autorizaciones() {
   const [params] = useSearchParams()
   const { user } = useAuth()
-  const [form, setForm] = useState({ ...formVacio, dni: params.get("dni") || "" })
+  const [form, setForm] = useState({ ...formVacio })
+  // Llega precargado desde la ficha del registro clínico (?dni=).
+  const [paciente, setPaciente] = useState<PacienteElegido | null>(() => {
+    const dni = params.get("dni")?.trim()
+    return dni ? { dni } : null
+  })
   const [archivos, setArchivos] = useState<File[]>([])
   const [enviando, setEnviando] = useState(false)
   const [recargar, setRecargar] = useState(0)
@@ -77,14 +82,14 @@ export default function Autorizaciones() {
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.dni.trim() || !form.idPractica || !form.fundamento.trim()) {
-      toast.warning("Completá el DNI, la práctica y el fundamento.")
+    if (!paciente || !form.idPractica || !form.fundamento.trim()) {
+      toast.warning("Elegí el paciente y completá la práctica y el fundamento.")
       return
     }
     setEnviando(true)
     try {
       const fd = new FormData()
-      fd.set("dni", form.dni.trim())
+      fd.set("dni", paciente.dni)
       fd.set("idPractica", form.idPractica)
       if (form.pieza.trim()) fd.set("pieza", form.pieza.trim())
       fd.set("cantidad", form.cantidad || "1")
@@ -95,6 +100,7 @@ export default function Autorizaciones() {
       await api.upload("/autorizaciones", fd)
       toast.success("Solicitud enviada a auditoría.")
       setForm({ ...formVacio })
+      setPaciente(null)
       setArchivos([])
       setRecargar((n) => n + 1)
     } catch (err) {
@@ -125,15 +131,8 @@ export default function Autorizaciones() {
             </p>
           ) : (
             <form onSubmit={enviar} className="mt-4 grid gap-4 sm:grid-cols-2" noValidate>
-              <Field label="DNI del paciente" htmlFor="aut-dni" required>
-                <Input
-                  id="aut-dni"
-                  inputMode="numeric"
-                  className="h-10"
-                  value={form.dni}
-                  onChange={(e) => set("dni", e.target.value)}
-                  maxLength={20}
-                />
+              <Field label="Paciente" htmlFor="aut-paciente" required>
+                <PacienteSelector id="aut-paciente" value={paciente} onChange={setPaciente} />
               </Field>
               <Field label="Práctica" htmlFor="aut-practica" required>
                 <SelectField

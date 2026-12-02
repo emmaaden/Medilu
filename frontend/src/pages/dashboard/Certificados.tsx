@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import {
   Loader2,
-  Search,
+  UserRound,
+  ArrowLeft,
   Download,
   PenLine,
   UploadCloud,
@@ -19,6 +21,8 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Field } from "@/components/form/Field"
 import { Container } from "@/components/site/Section"
+import { SkeletonBloque } from "@/components/site/Skeletons"
+import { ListaPacientes } from "@/components/dashboard/ListaPacientes"
 import { api, ApiError } from "@/lib/api"
 import type { Certificado } from "@/pages/MisCertificados"
 
@@ -42,12 +46,13 @@ export default function Certificados() {
   const [subiendoFirma, setSubiendoFirma] = useState(false)
   const firmaInput = useRef<HTMLInputElement>(null)
 
-  // Búsqueda de paciente
-  const [dni, setDni] = useState("")
-  const [buscando, setBuscando] = useState(false)
+  // Paciente elegido: vive en la URL (?dni=) para poder llegar desde la ficha del
+  // registro clínico y para que "atrás" vuelva a la lista.
+  const [params, setParams] = useSearchParams()
+  const dni = params.get("dni")?.trim() || ""
+  const [cargandoPaciente, setCargandoPaciente] = useState(false)
   const [paciente, setPaciente] = useState<PacienteInfo | null>(null)
   const [certificados, setCertificados] = useState<Certificado[]>([])
-  const [buscado, setBuscado] = useState(false)
 
   // Emitir
   const [form, setForm] = useState({
@@ -86,32 +91,45 @@ export default function Certificados() {
     }
   }
 
-  async function buscar(e?: React.FormEvent) {
-    e?.preventDefault()
-    if (!dni.trim()) return
-    setBuscando(true)
-    setBuscado(false)
-    try {
-      const d = await api.get<{
-        paciente: PacienteInfo | null
-        certificados: Certificado[]
-      }>(`/certificados?dni=${encodeURIComponent(dni.trim())}`)
-      setPaciente(d.paciente)
-      setCertificados(d.certificados || [])
-      setBuscado(true)
-      if (!d.paciente) toast.error("No se encontró un paciente con ese DNI en tu clínica.")
-    } catch {
-      toast.error("No se pudo buscar el paciente.")
-    } finally {
-      setBuscando(false)
+  useEffect(() => {
+    if (!dni) {
+      setPaciente(null)
+      setCertificados([])
+      return
     }
-  }
+    let vigente = true
+    setCargandoPaciente(true)
+    api
+      .get<{ paciente: PacienteInfo | null; certificados: Certificado[] }>(
+        `/certificados?dni=${encodeURIComponent(dni)}`
+      )
+      .then((d) => {
+        if (!vigente) return
+        if (!d.paciente) {
+          toast.error("No se encontró un paciente con ese DNI en tu clínica.")
+          setParams({}, { replace: true })
+          return
+        }
+        setPaciente(d.paciente)
+        setCertificados(d.certificados || [])
+      })
+      .catch(() => {
+        if (vigente) toast.error("No se pudo abrir el paciente.")
+      })
+      .finally(() => {
+        if (vigente) setCargandoPaciente(false)
+      })
+    return () => {
+      vigente = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dni])
 
   async function recargar() {
-    if (!dni.trim()) return
+    if (!paciente) return
     try {
       const d = await api.get<{ certificados: Certificado[] }>(
-        `/certificados?dni=${encodeURIComponent(dni.trim())}`
+        `/certificados?dni=${encodeURIComponent(paciente.dni)}`
       )
       setCertificados(d.certificados || [])
     } catch {
@@ -181,25 +199,29 @@ export default function Certificados() {
 
       {/* Firma / sello */}
       <Card>
-        <CardContent className="flex flex-wrap items-center gap-4 p-6">
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-            <PenLine className="size-6" />
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-semibold">Firma y sello</h2>
-            <p className="text-sm text-muted-foreground">
-              {tieneFirma === null
-                ? "Comprobando…"
-                : tieneFirma
-                  ? "Ya cargaste tu firma. Podés reemplazarla cuando quieras."
-                  : "Cargá tu firma o sello (PNG o JPG) para poder generar certificados."}
-            </p>
+        <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
+          <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+              <PenLine className="size-6" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="flex flex-wrap items-center gap-2 font-semibold">
+                Firma y sello
+                {tieneFirma && (
+                  <Badge className="gap-1">
+                    <CheckCircle2 className="size-3.5" /> Cargada
+                  </Badge>
+                )}
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {tieneFirma === null
+                  ? "Comprobando…"
+                  : tieneFirma
+                    ? "Ya cargaste tu firma. Podés reemplazarla cuando quieras."
+                    : "Cargá tu firma o sello (PNG o JPG) para poder generar certificados."}
+              </p>
+            </div>
           </div>
-          {tieneFirma && (
-            <Badge className="gap-1">
-              <CheckCircle2 className="size-3.5" /> Cargada
-            </Badge>
-          )}
           <input
             ref={firmaInput}
             type="file"
@@ -211,6 +233,7 @@ export default function Certificados() {
             variant={tieneFirma ? "outline" : "default"}
             onClick={() => firmaInput.current?.click()}
             disabled={subiendoFirma}
+            className="w-full sm:w-auto"
           >
             {subiendoFirma ? <Loader2 className="animate-spin" /> : <UploadCloud />}
             {tieneFirma ? "Reemplazar" : "Cargar firma"}
@@ -218,34 +241,39 @@ export default function Certificados() {
         </CardContent>
       </Card>
 
-      {/* Buscar paciente */}
-      <Card className="mt-6">
-        <CardContent className="p-4 sm:p-6">
-          <h2 className="font-semibold">Paciente</h2>
-          <form onSubmit={buscar} className="mt-3 flex flex-wrap gap-2">
-            <Input
-              value={dni}
-              onChange={(e) => setDni(e.target.value)}
-              placeholder="DNI del paciente"
-              inputMode="numeric"
-              className="max-w-xs"
-            />
-            <Button type="submit" disabled={buscando || !dni.trim()}>
-              {buscando ? <Loader2 className="animate-spin" /> : <Search />}
-              Buscar
-            </Button>
-          </form>
-          {buscado && paciente && (
-            <p className="mt-3 text-sm">
-              Paciente:{" "}
-              <span className="font-medium">{paciente.nombre}</span>{" "}
-              <span className="text-muted-foreground">· DNI {paciente.dni}</span>
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {/* Elegir paciente: queda montada (oculta) mientras hay uno elegido, así al
+          volver conserva la búsqueda y la página. */}
+      <div className={dni ? "hidden" : "mt-8 max-w-2xl"}>
+        <h2 className="mb-3 text-lg font-semibold">Elegí un paciente</h2>
+        <ListaPacientes onElegir={(p) => setParams({ dni: p.dni })} />
+      </div>
 
-      {paciente && (
+      {dni && (
+        <Card className="mt-6">
+          <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
+            <div className="flex min-w-0 flex-1 items-center gap-4">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                <UserRound className="size-6" />
+              </span>
+              <div className="min-w-0 flex-1">
+                {paciente && !cargandoPaciente ? (
+                  <>
+                    <h2 className="truncate font-semibold">{paciente.nombre}</h2>
+                    <p className="text-sm text-muted-foreground">DNI {paciente.dni}</p>
+                  </>
+                ) : (
+                  <SkeletonBloque className="h-10 w-48" />
+                )}
+              </div>
+            </div>
+            <Button variant="outline" className="w-full sm:w-auto" onClick={() => setParams({})}>
+              <ArrowLeft /> Cambiar paciente
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {dni && paciente && !cargandoPaciente && (
         <>
           {/* Emitir */}
           <Card className="mt-6">
