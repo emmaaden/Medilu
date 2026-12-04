@@ -336,6 +336,8 @@ module.exports = {
         savePrecio: z.object({ precio: z.union([z.string().max(50), z.number()]) }),
         // Fase N3: aparecer (o no) en la reserva pública de turnos.
         saveTurnosOnline: z.object({ activo: z.boolean() }),
+        // Fase AF: mostrar (o no) el perfil público al reservar.
+        savePerfilPublico: z.object({ activo: z.boolean() }),
         saveDirec: z.object({ direccion: z.string().max(200, 'Dirección demasiado larga') }),
     },
 
@@ -521,6 +523,11 @@ module.exports = {
         clinicas: z.object({
             q: z.string().trim().max(80, 'Búsqueda demasiado larga').optional(),
             page: paginaQuery,
+        }),
+        // Fase AF: buscador de profesionales de la reserva online.
+        profesionales: z.object({
+            q: z.string().trim().max(80, 'Búsqueda demasiado larga').optional(),
+            clinica: z.string().trim().max(120).optional(),
         }),
     },
 

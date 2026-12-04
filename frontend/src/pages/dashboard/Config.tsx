@@ -7,10 +7,11 @@ import {
   Plus,
   Pencil,
   Trash2,
-  MapPin,
   FileText,
   Clock,
   CalendarCheck,
+  Eye,
+  UserRound,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -27,19 +28,24 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
 import { api, ApiError } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
 import { SkeletonTabla } from "@/components/site/Skeletons"
+import { PerfilProfesionalContenido } from "@/components/site/PerfilProfesional"
 
 type Datos = {
   nombre?: string
   apellido?: string
-  direccion?: string
   descripcion?: string
   // Fase N3: si aparece en la reserva pública de turnos.
   turnos_online?: boolean
+  // Fase AF: perfil público (lo que ve el paciente al sacar turno).
+  matricula?: string | null
+  perfil_publico?: boolean
+  foto?: string | null
 }
 type Horario = {
   id: string | number
@@ -62,7 +68,6 @@ export default function Config() {
   const { user } = useAuth()
   const [datos, setDatos] = useState<Datos>({})
   const [esp, setEsp] = useState("")
-  const [avatar, setAvatar] = useState<string>("")
 
   useEffect(() => {
     if (!user) return
@@ -75,10 +80,6 @@ export default function Config() {
         user_id: user.idRole,
       })
       .then((d) => setEsp(d.especialidad_profesional || ""))
-      .catch(() => {})
-    api
-      .post<{ image?: string }>("/avatars/get-img", { user_id: user.id })
-      .then((d) => d.image && setAvatar(d.image))
       .catch(() => {})
   }, [user])
 
@@ -95,15 +96,18 @@ export default function Config() {
       <Card className="mt-6">
         <CardContent className="flex flex-col items-center gap-4 p-6 sm:flex-row sm:items-center">
           <AvatarUploader
-            avatar={avatar}
+            avatar={datos.foto || ""}
             userId={user?.id || ""}
-            onChange={setAvatar}
+            onChange={(url) => setDatos((d) => ({ ...d, foto: url || null }))}
             nombre={nombre}
           />
           <div className="text-center sm:text-left">
             <h2 className="text-xl font-semibold">{nombre || "—"}</h2>
             <p className="text-sm text-muted-foreground">
               {esp || "Especialidad no definida"}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Tu foto se muestra a los pacientes cuando sacan turno.
             </p>
           </div>
         </CardContent>
@@ -118,6 +122,8 @@ export default function Config() {
         <TabsContent value="perfil">
           <PerfilEditor
             datos={datos}
+            nombre={nombre}
+            especialidad={esp}
             idRole={user?.idRole ?? 0}
             onSaved={(patch) => setDatos((d) => ({ ...d, ...patch }))}
           />
@@ -147,6 +153,7 @@ function AvatarUploader({
   const [preview, setPreview] = useState<string>("")
   const [file, setFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
+  const [quitando, setQuitando] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const initials =
@@ -195,6 +202,23 @@ function AvatarUploader({
     }
   }
 
+  // Fase AF: quitar la foto (deja de mostrarse en el perfil público).
+  async function quitar() {
+    setQuitando(true)
+    try {
+      await api.del("/avatars")
+      onChange("")
+      setOpen(false)
+      setFile(null)
+      setPreview("")
+      toast.success("Quitaste tu foto")
+    } catch {
+      toast.error("No se pudo quitar la foto.")
+    } finally {
+      setQuitando(false)
+    }
+  }
+
   return (
     <>
       <button
@@ -219,6 +243,9 @@ function AvatarUploader({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Cambiar foto de perfil</DialogTitle>
+            <DialogDescription>
+              Se muestra a los pacientes al sacar turno, salvo que ocultes tu perfil público.
+            </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col items-center gap-4">
             <div className="size-32 overflow-hidden rounded-full ring-2 ring-border">
@@ -237,13 +264,22 @@ function AvatarUploader({
             <input
               ref={inputRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               onChange={onPick}
               className="hidden"
             />
-            <Button variant="outline" onClick={() => inputRef.current?.click()}>
-              <Camera /> Elegir imagen
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="outline" onClick={() => inputRef.current?.click()}>
+                <Camera /> Elegir imagen
+              </Button>
+              {avatar && !preview && (
+                <Button variant="ghost" onClick={quitar} disabled={quitando || saving}>
+                  {quitando ? <Loader2 className="animate-spin" /> : <Trash2 />}
+                  Quitar foto
+                </Button>
+              )}
+            </div>
+            <p className="text-center text-xs text-muted-foreground">PNG, JPG o WebP de hasta 2 MB.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)} disabled={saving}>
@@ -263,10 +299,14 @@ function AvatarUploader({
 /* --------------------------- Perfil --------------------------- */
 function PerfilEditor({
   datos,
+  nombre,
+  especialidad,
   idRole,
   onSaved,
 }: {
   datos: Datos
+  nombre: string
+  especialidad: string
   idRole: number
   onSaved: (patch: Partial<Datos>) => void
 }) {
@@ -276,26 +316,121 @@ function PerfilEditor({
         activo={datos.turnos_online !== false}
         onSaved={(v) => onSaved({ turnos_online: v })}
       />
-      <SaveRow
-        icon={MapPin}
-        label="Dirección"
-        endpoint="/profesional/save-direc"
-        field="direccion"
-        idRole={idRole}
-        initial={datos.direccion ?? ""}
-        onSaved={(v) => onSaved({ direccion: v })}
+      <PerfilPublicoCard
+        datos={datos}
+        nombre={nombre}
+        especialidad={especialidad}
+        onSaved={(v) => onSaved({ perfil_publico: v })}
       />
+      {/* Fase AF: la descripción es el "Sobre mí" del perfil público. (La dirección
+          del profesional ya no se pide: se muestran las de las clínicas donde atiende.) */}
       <SaveRow
         icon={FileText}
-        label="Descripción"
+        label="Sobre mí"
+        hint="Contale a los pacientes tu experiencia, a quién atendés y cómo trabajás. Se muestra en tu perfil público."
         endpoint="/profesional/save-desc"
         field="descripcion"
         multiline
+        maxLength={2000}
         idRole={idRole}
         initial={datos.descripcion ?? ""}
         onSaved={(v) => onSaved({ descripcion: v })}
       />
     </div>
+  )
+}
+
+// Fase AF: el profesional decide si muestra su perfil público al sacar turno. Oculto,
+// aparece solo con su nombre y especialidad y le pueden seguir sacando turno.
+function PerfilPublicoCard({
+  datos,
+  nombre,
+  especialidad,
+  onSaved,
+}: {
+  datos: Datos
+  nombre: string
+  especialidad: string
+  onSaved: (activo: boolean) => void
+}) {
+  const [saving, setSaving] = useState(false)
+  const [vistaPrevia, setVistaPrevia] = useState(false)
+  const activo = datos.perfil_publico !== false
+
+  async function cambiar(v: boolean) {
+    setSaving(true)
+    try {
+      await api.post("/profesional/save-perfil-publico", { activo: v })
+      onSaved(v)
+      toast.success(v ? "Tu perfil ahora es visible para los pacientes." : "Ocultaste tu perfil público.")
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo cambiar la opción.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 gap-3">
+            <span className="mt-0.5 hidden text-muted-foreground sm:block">
+              <UserRound className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <Label htmlFor="perfil-publico" className="text-sm font-medium">
+                Mostrar mi perfil público
+              </Label>
+              <p id="perfil-publico-hint" className="mt-1 text-sm text-muted-foreground">
+                {activo
+                  ? "Al sacar turno, los pacientes ven tu foto, tu matrícula y tu “Sobre mí”."
+                  : "Los pacientes solo ven tu nombre y tu especialidad. Te pueden seguir sacando turno."}
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 pt-0.5">
+            {saving && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+            <Switch
+              id="perfil-publico"
+              aria-describedby="perfil-publico-hint"
+              checked={activo}
+              disabled={saving}
+              onCheckedChange={cambiar}
+            />
+          </div>
+        </div>
+        <Button variant="outline" size="sm" className="mt-4 sm:ml-8" onClick={() => setVistaPrevia(true)}>
+          <Eye /> Ver cómo te ven
+        </Button>
+      </CardContent>
+
+      <Dialog open={vistaPrevia} onOpenChange={setVistaPrevia}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Así te ven los pacientes</DialogTitle>
+            <DialogDescription>
+              Además se muestran las clínicas donde atendés, con su dirección.
+            </DialogDescription>
+          </DialogHeader>
+          <PerfilProfesionalContenido
+            prof={{
+              nombre: nombre || "Profesional",
+              especialidades: especialidad ? [especialidad] : [],
+              foto: activo ? datos.foto ?? null : null,
+              matricula: activo ? datos.matricula ?? null : null,
+              sobreMi: activo ? datos.descripcion?.trim() || null : null,
+              perfilPublico: activo,
+            }}
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setVistaPrevia(false)}>
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   )
 }
 
@@ -383,6 +518,8 @@ function SaveRow({
   initial,
   type = "text",
   multiline,
+  hint,
+  maxLength,
   onSaved,
 }: {
   icon: React.ComponentType<{ className?: string }>
@@ -393,6 +530,8 @@ function SaveRow({
   initial: string
   type?: string
   multiline?: boolean
+  hint?: string
+  maxLength?: number
   onSaved: (value: string) => void
 }) {
   const [value, setValue] = useState(initial)
@@ -404,10 +543,10 @@ function SaveRow({
     try {
       // Los endpoints usan la clave del campo en el body (direccion/descripcion).
       await api.post(endpoint, { user_id: idRole, [field]: value })
-      toast.success(`${label} actualizada`)
+      toast.success("Cambios guardados")
       onSaved(value)
     } catch {
-      toast.error(`No se pudo guardar ${label.toLowerCase()}.`)
+      toast.error("No se pudieron guardar los cambios.")
     } finally {
       setSaving(false)
     }
@@ -416,7 +555,7 @@ function SaveRow({
   return (
     <Card>
       <CardContent className="p-5">
-        <Field label={label} htmlFor={field}>
+        <Field label={label} htmlFor={field} hint={hint}>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
             <span className="mt-2 hidden text-muted-foreground sm:block">
               <Icon className="size-5" />
@@ -424,7 +563,8 @@ function SaveRow({
             {multiline ? (
               <Textarea
                 id={field}
-                rows={3}
+                rows={4}
+                maxLength={maxLength}
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
                 className="flex-1"

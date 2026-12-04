@@ -16,4 +16,6 @@ router.post('/save-precio', validate(schemas.profesional.savePrecio), profesiona
 router.post('/save-desc', validate(schemas.profesional.saveDesc), profesionalController.saveDesc);
 // Fase N3: el profesional decide si recibe turnos online.
 router.post('/save-turnos-online', validate(schemas.profesional.saveTurnosOnline), profesionalController.saveTurnosOnline);
+// Fase AF: el profesional decide si muestra su perfil público (foto, matrícula, "Sobre mí").
+router.post('/save-perfil-publico', validate(schemas.profesional.savePerfilPublico), profesionalController.savePerfilPublico);
 module.exports = router;

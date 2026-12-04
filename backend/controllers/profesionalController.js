@@ -4,6 +4,7 @@
 const { getUserSupabase } = require('../middleware/userSupabase');
 const { errorDb, registrarError } = require('../utils/errores');
 const { areaEfectiva } = require('../utils/vista');
+const { fotoUrl } = require('../utils/perfilProfesional'); // Fase AF
 
 const ERR_SESION = { error: 'Tu sesión expiró. Iniciá sesión de nuevo.' };
 
@@ -29,7 +30,9 @@ exports.getDatosProf = async (req, res) => {
                     matricula,
                     descripcion,
                     precio,
-                    turnos_online
+                    turnos_online,
+                    perfil_publico,
+                    foto_actualizada
                 )
             `)
             .eq("id", personaId)
@@ -51,6 +54,10 @@ exports.getDatosProf = async (req, res) => {
             precio: data.profesional[0].precio,
             direccion: data.profesional[0].direccion,
             turnos_online: data.profesional[0].turnos_online !== false,
+            // Fase AF: perfil público (foto, matrícula y "Sobre mí" al reservar).
+            matricula: data.profesional[0].matricula || null,
+            perfil_publico: data.profesional[0].perfil_publico !== false,
+            foto: fotoUrl(req.session.user.id, data.profesional[0].foto_actualizada),
         });
     } catch (err) {
         console.error("Error interno del servidor:", err);
@@ -147,6 +154,36 @@ exports.saveTurnosOnline = async (req, res) => {
     } catch (error) {
         registrarError(error, 'Error al actualizar los turnos online');
         res.status(500).json({ error: 'Error al actualizar los turnos online' });
+    }
+};
+
+// Fase AF: el profesional decide si muestra su perfil público. Oculto, en la reserva
+// aparece solo con nombre y especialidad y se le puede seguir sacando turno.
+exports.savePerfilPublico = async (req, res) => {
+    try {
+        const activo = req.body.activo === true;
+        const user_id = req.session.user.idRole; // profesional.id
+
+        const db = await getUserSupabase(req);
+        if (!db) return res.status(401).json(ERR_SESION);
+
+        const { data, error } = await db
+            .from("profesional")
+            .update({ perfil_publico: activo })
+            .eq("id", user_id)
+            .select("perfil_publico");
+
+        if (error) {
+            return errorDb(res, error);
+        }
+        if (!data || data.length === 0) {
+            return res.status(404).json({ error: 'Profesional no encontrado' });
+        }
+
+        res.status(200).json({ perfil_publico: data[0].perfil_publico });
+    } catch (error) {
+        registrarError(error, 'Error al actualizar el perfil público');
+        res.status(500).json({ error: 'Error al actualizar el perfil público' });
     }
 };
 

@@ -8,6 +8,7 @@ const schemas = require('../validators/schemas');
 // El parámetro opcional ?clinica=<slug> filtra el listado a esa clínica (Fase 2).
 router.get('/clinica-publica', publicController.clinicaPublica);
 router.get('/clinica-publica/lista', validate(schemas.publico.clinicas, 'query'), publicController.listarClinicas); // Fase N: elegir clínica
+router.get('/clinica-publica/profesionales', validate(schemas.publico.profesionales, 'query'), publicController.listarProfesionalesPublicos); // Fase AF: buscar profesional
 router.get('/professionals', publicController.listProfessionals);
 router.get('/api/get-hours', publicController.getBookingHours);
 

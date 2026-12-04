@@ -11,6 +11,7 @@ require('dotenv').config();
 const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY);
 const { clinicasSinTurnosOnline } = require('../utils/turnosOnline'); // Fase N2
 const membresias = require('../utils/membresias');
+const { armarPerfil } = require('../utils/perfilProfesional'); // Fase AF
 
 // Resuelve un slug de clínica a su fila (id, nombre, slug). Devuelve null si no existe.
 async function resolverClinicaPorSlug(slug) {
@@ -147,6 +148,104 @@ exports.listProfessionals = async (req, res) => {
         return res.json(result);
     } catch (err) {
         console.error('Error listando profesionales:', err);
+        return res.status(500).json({ error: 'Error al obtener los profesionales.' });
+    }
+};
+
+// Fase AF: profesionales que se pueden reservar online, con su perfil público y las
+// clínicas donde atienden (membresía activa como admin o profesional en una clínica
+// activa, con slug y que recibe turnos online). Fuera los que apagaron los turnos online.
+async function profesionalesReservables() {
+    const [espRes, memRes, sinServicio] = await Promise.all([
+        supabase.from('especialidad_profesional').select(`
+            especialidad:id_especialidad ( nombre ),
+            profesional:id_profesional (
+                id, id_persona, turnos_online, perfil_publico, matricula, descripcion, foto_actualizada,
+                persona ( nombre, apellido, id_auth )
+            )
+        `),
+        supabase
+            .from('membresia')
+            .select('id_persona, clinica:clinica_id ( id, nombre, slug, direccion, activa )')
+            .eq('activo', true)
+            .in('rol', ['admin', 'profesional']),
+        clinicasSinTurnosOnline(),
+    ]);
+    if (espRes.error) throw espRes.error;
+    if (memRes.error) throw memRes.error;
+
+    const clinicasPorPersona = new Map();
+    for (const m of memRes.data || []) {
+        const c = Array.isArray(m.clinica) ? m.clinica[0] : m.clinica;
+        if (!c || !c.activa || !c.slug || sinServicio.has(c.id)) continue;
+        if (!clinicasPorPersona.has(m.id_persona)) clinicasPorPersona.set(m.id_persona, new Map());
+        clinicasPorPersona.get(m.id_persona).set(c.id, { slug: c.slug, nombre: c.nombre, direccion: c.direccion || null });
+    }
+
+    const porId = new Map();
+    for (const row of espRes.data || []) {
+        const p = row.profesional;
+        const esp = row.especialidad && row.especialidad.nombre;
+        if (!p || !esp || p.turnos_online === false) continue;
+        const clinicas = clinicasPorPersona.get(p.id_persona);
+        if (!clinicas || clinicas.size === 0) continue;
+        const cur = porId.get(p.id) || { p, especialidades: [], clinicas: [...clinicas.values()] };
+        cur.especialidades.push(esp);
+        porId.set(p.id, cur);
+    }
+
+    return [...porId.values()]
+        .map(({ p, especialidades, clinicas }) => {
+            const persona = Array.isArray(p.persona) ? p.persona[0] : p.persona;
+            return {
+                ...armarPerfil({
+                    id: p.id,
+                    nombre: persona && persona.nombre,
+                    apellido: persona && persona.apellido,
+                    especialidades,
+                    matricula: p.matricula,
+                    descripcion: p.descripcion,
+                    perfilPublico: p.perfil_publico,
+                    idAuth: persona && persona.id_auth,
+                    fotoActualizada: p.foto_actualizada,
+                }),
+                apellido: (persona && persona.apellido) || '',
+                clinicas: clinicas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+            };
+        })
+        .sort((a, b) => a.apellido.localeCompare(b.apellido, 'es') || a.nombre.localeCompare(b.nombre, 'es'))
+        .map(({ apellido, ...perfil }) => perfil);
+}
+
+const PROFESIONALES_POR_BUSQUEDA = 20;
+
+// GET /clinica-publica/profesionales[?q=<texto>][&clinica=<slug>]
+// Fase AF: buscador de profesionales de la reserva online. `q` busca por nombre o
+// especialidad (todas las palabras, sin distinguir tildes). Con `clinica`, solo los que
+// atienden ahí (todos, sin tope); sin `clinica` hace falta `q` y se devuelven hasta 20.
+// Respuesta: { profesionales: [ { id, nombre, especialidades, foto, matricula, sobreMi,
+//   perfilPublico, clinicas: [ { slug, nombre, direccion } ] } ], total }
+exports.listarProfesionalesPublicos = async (req, res) => {
+    try {
+        const slug = req.query.clinica ? String(req.query.clinica).trim() : '';
+        const palabras = normalizar(req.query.q).split(/\s+/).filter(Boolean);
+        if (!slug && !palabras.length) return res.json({ profesionales: [], total: 0 });
+
+        let lista = await profesionalesReservables();
+        if (slug) lista = lista.filter((p) => p.clinicas.some((c) => c.slug === slug));
+        if (palabras.length) {
+            lista = lista.filter((p) => {
+                const texto = normalizar(`${p.nombre} ${p.especialidades.join(' ')}`);
+                return palabras.every((w) => texto.includes(w));
+            });
+        }
+        const total = lista.length;
+        return res.json({
+            profesionales: slug ? lista : lista.slice(0, PROFESIONALES_POR_BUSQUEDA),
+            total,
+        });
+    } catch (err) {
+        console.error('Error buscando profesionales:', err);
         return res.status(500).json({ error: 'Error al obtener los profesionales.' });
     }
 };

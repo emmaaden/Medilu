@@ -12,6 +12,7 @@ import { Field } from "@/components/form/Field"
 import { AuthShell } from "@/components/site/AuthShell"
 import { ReenviarConfirmacion } from "@/components/site/ReenviarConfirmacion"
 import { api, ApiError } from "@/lib/api"
+import { PasswordInput } from "@/components/form/PasswordInput"
 
 const schema = z.object({
   email: z.string().email("Ingresá un email válido"),
@@ -121,9 +122,8 @@ export default function Login() {
           required
           error={errors.password?.message}
         >
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             autoComplete="current-password"
             placeholder="••••••••"
             aria-invalid={!!errors.password}

@@ -6,11 +6,11 @@ import { toast } from "sonner"
 import { Loader2, KeyRound, ShieldCheck, TriangleAlert } from "lucide-react"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Field } from "@/components/form/Field"
 import { Card, CardContent } from "@/components/ui/card"
 import { Logo } from "@/components/site/Logo"
 import { getSupabase } from "@/lib/supabase"
+import { PasswordInput } from "@/components/form/PasswordInput"
 
 const schema = z
   .object({
@@ -172,9 +172,8 @@ export default function ResetPassword() {
                   required
                   error={errors.password?.message}
                 >
-                  <Input
+                  <PasswordInput
                     id="password"
-                    type="password"
                     autoComplete="new-password"
                     aria-invalid={!!errors.password}
                     {...register("password")}
@@ -186,9 +185,8 @@ export default function ResetPassword() {
                   required
                   error={errors.confirm?.message}
                 >
-                  <Input
+                  <PasswordInput
                     id="confirm"
-                    type="password"
                     autoComplete="new-password"
                     aria-invalid={!!errors.confirm}
                     {...register("confirm")}
