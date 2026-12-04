@@ -26,6 +26,7 @@ import {
   CirclePlus,
   HousePlus,
   Eye,
+  FileClock,
 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -113,6 +114,13 @@ const LINKS: NavItem[] = [
     to: "/dashboard/estudios",
     label: "Compartidos",
     icon: FolderHeart,
+    end: false,
+  },
+  // Fase AE: pedidos de copia de la HC que hacen los pacientes.
+  {
+    to: "/dashboard/pedidos-hc",
+    label: "Pedidos de HC",
+    icon: FileClock,
     end: false,
   },
   // Fase K: autorizaciones previas de prácticas.

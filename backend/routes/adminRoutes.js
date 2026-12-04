@@ -15,5 +15,7 @@ router.get('/clinica', adminController.obtenerClinica);
 router.put('/clinica', validate(schemas.admin.actualizarClinica), adminController.actualizarClinica);
 // Fase N2: la clínica decide si recibe turnos online.
 router.put('/clinica/turnos-online', validate(schemas.admin.turnosOnline), adminController.actualizarTurnosOnline);
+// Fase AE: el paciente ve su HC en vivo o solo lo que le comparten (y la pide en 48 h).
+router.put('/clinica/acceso-hc', validate(schemas.admin.accesoHc), adminController.actualizarAccesoHc);
 
 module.exports = router;

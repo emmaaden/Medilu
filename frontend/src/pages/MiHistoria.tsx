@@ -1,11 +1,37 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, Navigate } from "react-router-dom"
 import { toast } from "sonner"
-import { Loader2, Download, FileText, User, ArrowLeft, FileJson, Eye, Tags, Building2, KeyRound, Link2 } from "lucide-react"
+import {
+  Loader2,
+  Download,
+  FileText,
+  User,
+  ArrowLeft,
+  FileJson,
+  Tags,
+  KeyRound,
+  Link2,
+  Info,
+  Search,
+  ChevronDown,
+  IdCard,
+  FolderOpen,
+} from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import {
   Dialog,
   DialogContent,
@@ -15,10 +41,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field } from "@/components/form/Field"
+import { SelectField } from "@/components/form/SelectField"
 import { Container, PageHero } from "@/components/site/Section"
+import { Paginacion } from "@/components/site/Paginacion"
 import { api, ApiError } from "@/lib/api"
 import { useUser } from "@/hooks/useUser"
-import { downloadPatientHistoryPdf, type Paciente } from "@/lib/patientPdf"
+import { downloadPatientHistoryPdf, type HistoryEntry, type Paciente } from "@/lib/patientPdf"
 import { Odontogram } from "@/components/dashboard/Odontogram"
 import { TarjetaPediatrica } from "@/components/dashboard/pediatria/PanelPediatrico"
 import type { DatosPediatricos } from "@/lib/pediatria/tipos"
@@ -26,8 +54,63 @@ import { CodificacionResumen } from "@/components/form/CodificacionEditor"
 import { ACCION_LABEL } from "@/lib/auditoria"
 import { formatFechaHora } from "@/lib/fecha"
 import { SkeletonLista, SkeletonTarjetas, PageSkeleton } from "@/components/site/Skeletons"
+import { PedirCopiaHC } from "@/components/PedirCopiaHC"
+import { DocumentosCompartidos } from "@/components/DocumentosCompartidos"
 
 type Acceso = { id: number; fecha: string; actor: string; rol: string; accion: string; clinica?: string }
+type Pediatria = DatosPediatricos & { nombre: string; sexo: string; fechaNacimientoIso: string }
+
+const CONSULTAS_POR_PAGINA = 10
+const ACCESOS_POR_PAGINA = 15
+// Valor "sin filtro" de los Select (Radix no admite value="").
+const TODAS = "todas"
+
+/** "A", "A y B", "A, B y C". */
+function enumerar(nombres: string[]) {
+  if (nombres.length < 2) return nombres.join("")
+  return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`
+}
+
+/** Año de una fecha ya formateada ("12/11/2026 10:30"). */
+function anioDe(fecha: string) {
+  return fecha.match(/\b(\d{4})\b/)?.[1] ?? ""
+}
+
+/** Texto en minúsculas y sin tildes, para buscar "diagnostico" y encontrar "Diagnóstico". */
+function normalizar(s: string) {
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+}
+
+function textoBuscable(e: HistoryEntry) {
+  return normalizar(
+    [
+      e.diagnostico,
+      e.sintomas,
+      e.tratamiento,
+      e.area,
+      e.profesional,
+      e.clinica,
+      ...(e.diagnosticos ?? []).map((d) => `${d.codigo} ${d.descripcion}`),
+      ...(e.practicas ?? []).map((p) => `${p.codigo} ${p.descripcion}`),
+    ]
+      .filter(Boolean)
+      .join(" ")
+  )
+}
+
+/** Lleva la vista al principio de la lista al cambiar de página. */
+function useSubirAlCambiar(dep: unknown) {
+  const ref = useRef<HTMLDivElement>(null)
+  const primera = useRef(true)
+  useEffect(() => {
+    if (primera.current) {
+      primera.current = false
+      return
+    }
+    ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [dep])
+  return ref
+}
 
 const ROL_LABEL: Record<string, string> = {
   admin: "Administración",
@@ -36,36 +119,359 @@ const ROL_LABEL: Record<string, string> = {
   recepcion: "Recepción",
 }
 
-/** Fase Z: curvas de crecimiento, vacunas y desarrollo (solo lectura, si hay datos). */
-function CrecimientoYVacunas() {
-  const [datos, setDatos] = useState<
-    (DatosPediatricos & { nombre: string; sexo: string; fechaNacimientoIso: string }) | null
-  >(null)
+/* ============================== Encabezado ============================== */
 
-  useEffect(() => {
-    api
-      .get<DatosPediatricos & { nombre: string; sexo: string; fechaNacimientoIso: string }>("/api/mi-cuenta/pediatria")
-      .then(setDatos)
-      .catch(() => setDatos(null))
-  }, [])
+function Encabezado({
+  paciente,
+  onVerDatos,
+  onDescargarJson,
+}: {
+  paciente: Paciente
+  onVerDatos: () => void
+  onDescargarJson: () => void
+}) {
+  const resumen = [
+    paciente.dni && `DNI ${paciente.dni}`,
+    paciente.obraSocial,
+    (paciente.clinicas?.length ?? 0) > 1 && `${paciente.clinicas!.length} lugares de atención`,
+  ].filter(Boolean)
 
-  if (!datos || !datos.fechaNacimientoIso) return null
-  const hay = datos.perinatal || datos.mediciones.length || datos.vacunas.length || datos.hitos.length
-  if (!hay) return null
   return (
-    <TarjetaPediatrica
-      nombre={datos.nombre}
-      nacimiento={datos.fechaNacimientoIso}
-      sexo={datos.sexo}
-      datos={datos}
-      readOnly
-    />
+    <Card>
+      <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-6">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+            <User className="size-6" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="truncate text-xl font-semibold">{paciente.fullName}</h2>
+            {resumen.length > 0 && (
+              <p className="text-sm text-muted-foreground">{resumen.join(" · ")}</p>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={onVerDatos}>
+            <IdCard /> Mis datos
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button>
+                <Download /> Descargar <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => downloadPatientHistoryPdf(paciente)}>
+                <FileText /> PDF para leer o imprimir
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={onDescargarJson}>
+                <FileJson /> JSON (datos completos)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
+
+function MisDatos({
+  paciente,
+  open,
+  onOpenChange,
+}: {
+  paciente: Paciente
+  open: boolean
+  onOpenChange: (o: boolean) => void
+}) {
+  const grupos: { titulo: string; filas: [string, string | number | undefined][] }[] = [
+    {
+      titulo: "Datos personales",
+      filas: [
+        ["DNI", paciente.dni],
+        ["Fecha de nacimiento", paciente.fechaNacimiento],
+        ["Edad", paciente.edad],
+        ["Sexo", paciente.sexo],
+      ],
+    },
+    {
+      titulo: "Contacto",
+      filas: [
+        ["Teléfono", paciente.telefono],
+        ["Email", paciente.email],
+        ["Dirección", paciente.direccion],
+      ],
+    },
+    {
+      titulo: "Cobertura",
+      filas: [
+        ["Obra social", paciente.obraSocial],
+        ["N.º de afiliado", paciente.nroAfiliado],
+        ["Plan", paciente.plan],
+      ],
+    },
+    {
+      titulo: "Historia clínica",
+      filas: [
+        ["Fecha de apertura", paciente.fechaApertura],
+        // Fase O: la historia junta los registros de todas sus clínicas.
+        ...((paciente.clinicas?.length ?? 0) > 0
+          ? ([["Lugares de atención", enumerar(paciente.clinicas!)]] as [string, string][])
+          : []),
+      ],
+    },
+  ]
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="overflow-y-auto">
+        <SheetHeader>
+          <SheetTitle>Mis datos</SheetTitle>
+          <SheetDescription>
+            Los datos que cargó tu lugar de atención. Si algo está mal, avisales en tu próxima consulta.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="space-y-6 px-4 pb-6">
+          {grupos.map((g) => (
+            <section key={g.titulo}>
+              <h3 className="text-sm font-semibold">{g.titulo}</h3>
+              <dl className="mt-2 divide-y divide-border rounded-lg border border-border">
+                {g.filas.map(([label, valor]) => (
+                  <div key={label} className="flex justify-between gap-4 px-3 py-2 text-sm">
+                    <dt className="text-muted-foreground">{label}</dt>
+                    <dd className="text-right break-words">{valor || "—"}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/* =============================== Consultas =============================== */
+
+function DetalleConsulta({ e }: { e: HistoryEntry }) {
+  const filas: [string, string][] = [
+    ["Síntomas", e.sintomas],
+    ["Diagnóstico", e.diagnostico],
+    ["Tratamiento", e.tratamiento],
+  ]
+  return (
+    <div className="space-y-4">
+      <dl className="space-y-2 text-sm">
+        {filas.map(([label, valor]) => (
+          <div key={label}>
+            <dt className="font-medium text-muted-foreground">{label}</dt>
+            <dd className="whitespace-pre-line">{valor || "—"}</dd>
+          </div>
+        ))}
+      </dl>
+      {((e.diagnosticos?.length ?? 0) > 0 || (e.practicas?.length ?? 0) > 0) && (
+        <div className="border-t border-border pt-4">
+          <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+            <Tags className="size-4" /> Codificación
+          </p>
+          <CodificacionResumen diagnosticos={e.diagnosticos} practicas={e.practicas} />
+        </div>
+      )}
+      {e.dientes && e.dientes.length > 0 && (
+        <div className="border-t border-border pt-4">
+          <p className="mb-2 text-sm font-medium text-muted-foreground">Odontograma</p>
+          <Odontogram value={e.dientes} readOnly />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Consultas({ paciente, onIrADocumentos }: { paciente: Paciente; onIrADocumentos: () => void }) {
+  const [busqueda, setBusqueda] = useState("")
+  const [clinica, setClinica] = useState(TODAS)
+  const [anio, setAnio] = useState(TODAS)
+  const [page, setPage] = useState(1)
+  const arriba = useSubirAlCambiar(page)
+
+  // De la más nueva a la más vieja (el backend las manda en orden cronológico).
+  const consultas = useMemo(
+    () =>
+      (paciente.history ?? [])
+        .map((e, i) => ({ e, id: i, anio: anioDe(e.fecha), texto: textoBuscable(e) }))
+        .reverse(),
+    [paciente.history]
+  )
+  const clinicas = useMemo(
+    () => [...new Set(consultas.map((c) => c.e.clinica).filter(Boolean) as string[])].sort(),
+    [consultas]
+  )
+  const anios = useMemo(
+    () => [...new Set(consultas.map((c) => c.anio).filter(Boolean))].sort().reverse(),
+    [consultas]
+  )
+
+  const q = normalizar(busqueda.trim())
+  const filtradas = consultas.filter(
+    (c) =>
+      (!q || c.texto.includes(q)) &&
+      (clinica === TODAS || c.e.clinica === clinica) &&
+      (anio === TODAS || c.anio === anio)
+  )
+  const paginas = Math.max(1, Math.ceil(filtradas.length / CONSULTAS_POR_PAGINA))
+  const pagina = Math.min(page, paginas)
+  const visibles = filtradas.slice((pagina - 1) * CONSULTAS_POR_PAGINA, pagina * CONSULTAS_POR_PAGINA)
+  const hayFiltros = !!q || clinica !== TODAS || anio !== TODAS
+  const aPedido = paciente.clinicasASolicitud ?? []
+
+  function filtrar(set: (v: string) => void) {
+    return (v: string) => {
+      set(v)
+      setPage(1)
+    }
+  }
+
+  function limpiar() {
+    setBusqueda("")
+    setClinica(TODAS)
+    setAnio(TODAS)
+    setPage(1)
+  }
+
+  return (
+    <div ref={arriba} className="scroll-mt-24 space-y-4">
+      {/* Fase AE: de estas clínicas ve solo lo compartido y pide la copia. */}
+      {aPedido.length > 0 && (
+        <Alert>
+          <Info />
+          <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              {enumerar(aPedido)} {aPedido.length === 1 ? "comparte" : "comparten"} tu historia clínica a
+              pedido: sus consultas no aparecen acá. Mirá lo que te compartieron o pedí la copia completa.
+            </span>
+            <Button variant="outline" size="sm" className="shrink-0" onClick={onIrADocumentos}>
+              <FolderOpen /> Ir a Documentos
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {consultas.length === 0 ? (
+        <Card>
+          <CardContent className="p-6 text-center text-sm text-muted-foreground">
+            {aPedido.length > 0 ? "No hay consultas para mostrar acá." : "Todavía no hay consultas registradas."}
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {consultas.length > 1 && (
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+              <Field label="Buscar" htmlFor="hc-buscar" className="sm:col-span-1">
+                <InputGroup className="h-10">
+                  <InputGroupAddon>
+                    <Search />
+                  </InputGroupAddon>
+                  <InputGroupInput
+                    id="hc-buscar"
+                    type="search"
+                    placeholder="Diagnóstico, síntoma, profesional…"
+                    value={busqueda}
+                    onChange={(ev) => filtrar(setBusqueda)(ev.target.value)}
+                  />
+                </InputGroup>
+              </Field>
+              {clinicas.length > 1 && (
+                <Field label="Lugar de atención" htmlFor="hc-clinica">
+                  <SelectField
+                    id="hc-clinica"
+                    value={clinica}
+                    onValueChange={filtrar(setClinica)}
+                    options={[
+                      { value: TODAS, label: "Todos" },
+                      ...clinicas.map((c) => ({ value: c, label: c })),
+                    ]}
+                  />
+                </Field>
+              )}
+              {anios.length > 1 && (
+                <Field label="Año" htmlFor="hc-anio">
+                  <SelectField
+                    id="hc-anio"
+                    value={anio}
+                    onValueChange={filtrar(setAnio)}
+                    options={[{ value: TODAS, label: "Todos" }, ...anios.map((a) => ({ value: a, label: a }))]}
+                  />
+                </Field>
+              )}
+            </div>
+          )}
+
+          {filtradas.length === 0 ? (
+            <Card>
+              <CardContent className="flex flex-col items-center gap-3 p-6 text-center text-sm text-muted-foreground">
+                Ninguna consulta coincide con lo que buscaste.
+                <Button variant="outline" size="sm" onClick={limpiar}>
+                  Limpiar filtros
+                </Button>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <Card className="py-0">
+                <CardContent className="p-0">
+                  <Accordion key={`${pagina}-${q}-${clinica}-${anio}`} type="multiple">
+                    {visibles.map(({ e, id }) => (
+                      <AccordionItem key={id} value={String(id)} className="px-4 sm:px-5">
+                        <AccordionTrigger className="gap-3 py-4 hover:no-underline">
+                          <span className="min-w-0 flex-1">
+                            <span className="line-clamp-2 text-base font-medium">
+                              {e.diagnostico || e.area || "Consulta"}
+                            </span>
+                            <span className="mt-1 block text-sm font-normal text-muted-foreground">
+                              {[`${e.fecha} hs`, e.area, e.profesional, e.clinica].filter(Boolean).join(" · ")}
+                            </span>
+                            {e.importado && (
+                              <Badge
+                                variant="outline"
+                                className="mt-2 font-normal"
+                                title="Vino de otro sistema: la fecha y el profesional son los del archivo importado."
+                              >
+                                Importado de otro sistema
+                              </Badge>
+                            )}
+                          </span>
+                        </AccordionTrigger>
+                        <AccordionContent className="pb-5">
+                          <DetalleConsulta e={e} />
+                        </AccordionContent>
+                      </AccordionItem>
+                    ))}
+                  </Accordion>
+                </CardContent>
+              </Card>
+              <Paginacion
+                page={pagina}
+                total={filtradas.length}
+                pageSize={CONSULTAS_POR_PAGINA}
+                onPage={setPage}
+                unidad={hayFiltros ? ["consulta encontrada", "consultas encontradas"] : ["consulta", "consultas"]}
+                className="pt-0"
+              />
+            </>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/* =============================== Accesos =============================== */
 
 /** Fase K: quién accedió a la historia clínica del paciente (bitácora). */
 function AccesosHistoria() {
   const [accesos, setAccesos] = useState<Acceso[] | null>(null)
+  const [page, setPage] = useState(1)
+  const arriba = useSubirAlCambiar(page)
 
   useEffect(() => {
     api
@@ -74,43 +480,60 @@ function AccesosHistoria() {
       .catch(() => setAccesos([]))
   }, [])
 
+  const visibles = (accesos ?? []).slice((page - 1) * ACCESOS_POR_PAGINA, page * ACCESOS_POR_PAGINA)
+
   return (
-    <>
-      <h3 className="mt-8 flex items-center gap-2 text-lg font-semibold">
-        <Eye className="size-5 text-primary" />
-        Quién accedió a tu historia clínica
-      </h3>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Cada vez que alguien de una clínica abre, carga o audita tu historia queda registrado.
+    <div ref={arriba} className="scroll-mt-24 space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Cada vez que alguien de un lugar de atención abre, carga o audita tu historia queda registrado acá.
       </p>
       {accesos === null ? (
         <SkeletonLista accion={false} />
       ) : accesos.length === 0 ? (
-        <p className="mt-4 text-sm text-muted-foreground">Todavía no hay accesos registrados.</p>
-      ) : (
-        <Card className="mt-4">
-          <CardContent className="p-0">
-            <ul className="divide-y divide-border">
-              {accesos.map((a) => (
-                <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
-                  <span>
-                    <span className="font-medium">{a.actor || "Personal de la clínica"}</span>
-                    {a.rol && <span className="text-muted-foreground"> · {ROL_LABEL[a.rol] ?? a.rol}</span>}
-                    <span className="block text-muted-foreground">
-                      {ACCION_LABEL[a.accion] ?? a.accion}
-                      {a.clinica && ` · ${a.clinica}`}
-                    </span>
-                  </span>
-                  <span className="text-xs whitespace-nowrap text-muted-foreground">{formatFechaHora(a.fecha)}</span>
-                </li>
-              ))}
-            </ul>
+        <Card>
+          <CardContent className="p-6 text-center text-sm text-muted-foreground">
+            Todavía no hay accesos registrados.
           </CardContent>
         </Card>
+      ) : (
+        <>
+          <Card className="py-0">
+            <CardContent className="p-0">
+              <ul className="divide-y divide-border">
+                {visibles.map((a) => (
+                  <li
+                    key={a.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm"
+                  >
+                    <span>
+                      <span className="font-medium">{a.actor || "Personal de la clínica"}</span>
+                      {a.rol && <span className="text-muted-foreground"> · {ROL_LABEL[a.rol] ?? a.rol}</span>}
+                      <span className="block text-muted-foreground">
+                        {ACCION_LABEL[a.accion] ?? a.accion}
+                        {a.clinica && ` · ${a.clinica}`}
+                      </span>
+                    </span>
+                    <span className="text-xs whitespace-nowrap text-muted-foreground">{formatFechaHora(a.fecha)}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+          <Paginacion
+            page={page}
+            total={accesos.length}
+            pageSize={ACCESOS_POR_PAGINA}
+            onPage={setPage}
+            unidad={["acceso", "accesos"]}
+            className="pt-0"
+          />
+        </>
       )}
-    </>
+    </div>
   )
 }
+
+/* ============================== Vincular ============================== */
 
 /**
  * Fase V: el paciente suma la historia que le cargaron en un consultorio sin su email,
@@ -195,10 +618,15 @@ function VincularHistoria({ onVinculada }: { onVinculada: () => void }) {
   )
 }
 
+/* ================================ Página ================================ */
+
 export default function MiHistoria() {
   const { user, loading: loadingUser } = useUser()
   const [paciente, setPaciente] = useState<Paciente | null>(null)
   const [loading, setLoading] = useState(true)
+  const [pediatria, setPediatria] = useState<Pediatria | null>(null)
+  const [tab, setTab] = useState("consultas")
+  const [verDatos, setVerDatos] = useState(false)
 
   const esPaciente = user?.role === "paciente"
 
@@ -213,6 +641,11 @@ export default function MiHistoria() {
   useEffect(() => {
     if (!esPaciente) return
     cargarHistoria()
+    // Fase Z: curvas de crecimiento, vacunas y desarrollo (solo si hay datos).
+    api
+      .get<Pediatria>("/api/mi-cuenta/pediatria")
+      .then(setPediatria)
+      .catch(() => setPediatria(null))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [esPaciente])
 
@@ -245,51 +678,26 @@ export default function MiHistoria() {
     return <Navigate to="/login" replace />
   }
 
-  const datos = paciente
-    ? [
-        ["Teléfono", paciente.telefono],
-        ["Email", paciente.email],
-        ["DNI", paciente.dni],
-        ["Dirección", paciente.direccion],
-        ["Fecha de nacimiento", paciente.fechaNacimiento],
-        ["Edad", paciente.edad],
-        ["Obra social", paciente.obraSocial],
-        ["N.º de afiliado", paciente.nroAfiliado],
-        ["Plan", paciente.plan],
-        ["Sexo", paciente.sexo],
-        ["Fecha de apertura", paciente.fechaApertura],
-        // Fase O: la historia junta los registros de todas sus clínicas.
-        ...((paciente.clinicas?.length ?? 0) > 1 ? [["Clínicas", paciente.clinicas?.join(", ")]] : []),
-      ]
-    : []
+  const hayPediatria =
+    !!pediatria?.fechaNacimientoIso &&
+    !!(pediatria.perinatal || pediatria.mediciones.length || pediatria.vacunas.length || pediatria.hitos.length)
+  const totalConsultas = paciente?.history?.length ?? 0
 
   return (
     <>
       <PageHero
         eyebrow="Mi cuenta"
         title="Mi historia clínica"
-        description="Tu ficha, el historial de tus consultas y quién accedió a ellos."
+        description="Tus consultas, los documentos que te compartieron y quién accedió a tu historia."
       />
 
       <Container className="py-12">
         <div className="mx-auto max-w-3xl">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <Button asChild variant="ghost">
-              <Link to="/mis-turnos">
-                <ArrowLeft /> Volver a mi cuenta
-              </Link>
-            </Button>
-            {paciente && (
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={descargarJson}>
-                  <FileJson /> Descargar JSON
-                </Button>
-                <Button onClick={() => downloadPatientHistoryPdf(paciente)}>
-                  <Download /> Descargar PDF
-                </Button>
-              </div>
-            )}
-          </div>
+          <Button asChild variant="ghost" className="mb-6">
+            <Link to="/mis-turnos">
+              <ArrowLeft /> Volver a mi cuenta
+            </Link>
+          </Button>
 
           {loading ? (
             <SkeletonTarjetas />
@@ -301,129 +709,53 @@ export default function MiHistoria() {
             </Card>
           ) : (
             <>
-              <Card>
-                <CardContent className="p-4 sm:p-6">
-                  <div className="flex items-center gap-3">
-                    <div className="grid size-12 place-items-center rounded-xl bg-primary/10 text-primary">
-                      <User className="size-6" />
-                    </div>
-                    <div>
-                      <h2 className="text-xl font-semibold">
-                        {paciente.fullName}
-                      </h2>
-                      <p className="text-sm text-muted-foreground">
-                        Datos del paciente
-                      </p>
-                    </div>
-                  </div>
-                  <dl className="mt-6 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-                    {datos.map(([label, value]) => (
-                      <div key={String(label)} className="flex flex-col">
-                        <dt className="text-xs font-medium text-muted-foreground">
-                          {label}
-                        </dt>
-                        <dd className="text-sm">{value || "—"}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </CardContent>
-              </Card>
+              <Encabezado paciente={paciente} onVerDatos={() => setVerDatos(true)} onDescargarJson={descargarJson} />
+              <MisDatos paciente={paciente} open={verDatos} onOpenChange={setVerDatos} />
 
-              <CrecimientoYVacunas />
-
-              <h3 className="mt-8 flex items-center gap-2 text-lg font-semibold">
-                <FileText className="size-5 text-primary" />
-                Historial de consultas
-              </h3>
-
-              {paciente.history?.length ? (
-                <div className="mt-4 space-y-4">
-                  {paciente.history.map((e, i) => (
-                    <Card key={i}>
-                      <CardContent className="p-5">
-                        {e.clinica && (
-                          <Badge variant="secondary" className="mb-3 font-normal">
-                            <Building2 /> {e.clinica}
-                          </Badge>
-                        )}
-                        <div className="flex flex-col gap-1 border-b border-border pb-3 sm:flex-row sm:flex-wrap sm:justify-between sm:gap-2">
-                          <span className="text-sm">
-                            <span className="font-medium text-muted-foreground">
-                              Profesional:{" "}
-                            </span>
-                            {e.profesional}
-                            {e.importado && (
-                              <Badge
-                                variant="outline"
-                                className="ml-2 font-normal"
-                                title="Vino de otro sistema: la fecha y el profesional son los del archivo importado."
-                              >
-                                Importado
-                              </Badge>
-                            )}
-                          </span>
-                          <span className="text-sm">
-                            <span className="font-medium text-muted-foreground">
-                              Área:{" "}
-                            </span>
-                            {e.area}
-                          </span>
-                          <span className="text-sm">
-                            <span className="font-medium text-muted-foreground">
-                              Fecha:{" "}
-                            </span>
-                            {e.fecha}hs
-                          </span>
-                        </div>
-                        <div className="mt-3 space-y-2 text-sm">
-                          <p>
-                            <span className="font-medium text-muted-foreground">
-                              Síntomas:{" "}
-                            </span>
-                            {e.sintomas}
-                          </p>
-                          <p>
-                            <span className="font-medium text-muted-foreground">
-                              Diagnóstico:{" "}
-                            </span>
-                            {e.diagnostico}
-                          </p>
-                          <p>
-                            <span className="font-medium text-muted-foreground">
-                              Tratamiento:{" "}
-                            </span>
-                            {e.tratamiento}
-                          </p>
-                        </div>
-                        {((e.diagnosticos?.length ?? 0) > 0 || (e.practicas?.length ?? 0) > 0) && (
-                          <div className="mt-4 border-t border-border pt-4">
-                            <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-                              <Tags className="size-4" /> Codificación
-                            </p>
-                            <CodificacionResumen diagnosticos={e.diagnosticos} practicas={e.practicas} />
-                          </div>
-                        )}
-                        {e.dientes && e.dientes.length > 0 && (
-                          <div className="mt-4 border-t border-border pt-4">
-                            <p className="mb-2 text-sm font-medium text-muted-foreground">
-                              Odontograma
-                            </p>
-                            <Odontogram value={e.dientes} readOnly />
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  ))}
+              <Tabs value={tab} onValueChange={setTab} className="mt-8 gap-4">
+                <div className="overflow-x-auto overflow-y-hidden border-b border-border">
+                  <TabsList variant="line">
+                    <TabsTrigger value="consultas">
+                      Consultas
+                      {totalConsultas > 0 && (
+                        <Badge variant="secondary" className="font-normal">
+                          {totalConsultas}
+                        </Badge>
+                      )}
+                    </TabsTrigger>
+                    <TabsTrigger value="documentos">Documentos</TabsTrigger>
+                    {hayPediatria && <TabsTrigger value="crecimiento">Crecimiento</TabsTrigger>}
+                    <TabsTrigger value="accesos">Accesos</TabsTrigger>
+                  </TabsList>
                 </div>
-              ) : (
-                <p className="mt-4 text-sm text-muted-foreground">
-                  No hay consultas registradas.
-                </p>
-              )}
 
-              <VincularHistoria onVinculada={cargarHistoria} />
+                <TabsContent value="consultas">
+                  <Consultas paciente={paciente} onIrADocumentos={() => setTab("documentos")} />
+                </TabsContent>
 
-              <AccesosHistoria />
+                {/* Fase AE: lo que le compartieron y pedir la copia (Ley 26.529, art. 14). */}
+                <TabsContent value="documentos" className="[&>*:first-child]:mt-0">
+                  <DocumentosCompartidos />
+                  <PedirCopiaHC />
+                  <VincularHistoria onVinculada={cargarHistoria} />
+                </TabsContent>
+
+                {hayPediatria && pediatria && (
+                  <TabsContent value="crecimiento">
+                    <TarjetaPediatrica
+                      nombre={pediatria.nombre}
+                      nacimiento={pediatria.fechaNacimientoIso}
+                      sexo={pediatria.sexo}
+                      datos={pediatria}
+                      readOnly
+                    />
+                  </TabsContent>
+                )}
+
+                <TabsContent value="accesos">
+                  <AccesosHistoria />
+                </TabsContent>
+              </Tabs>
             </>
           )}
         </div>

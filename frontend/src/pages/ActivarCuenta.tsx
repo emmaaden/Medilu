@@ -6,11 +6,11 @@ import { z } from "zod"
 import { toast } from "sonner"
 import { Loader2, KeyRound, ShieldCheck, TriangleAlert, UserCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Field } from "@/components/form/Field"
 import { Logo } from "@/components/site/Logo"
 import { api, ApiError } from "@/lib/api"
+import { PasswordInput } from "@/components/form/PasswordInput"
 
 // Fase AC: el link que le llega al menor cuando un responsable pide desvincular su
 // cuenta. Al usarlo, la cuenta pasa a ser suya y los responsables pierden el acceso.
@@ -123,18 +123,16 @@ export default function ActivarCuenta() {
               ) : (
                 <form onSubmit={handleSubmit((v) => activar(v.password))} className="space-y-4" noValidate>
                   <Field label="Contraseña" htmlFor="password" required error={errors.password?.message}>
-                    <Input
+                    <PasswordInput
                       id="password"
-                      type="password"
                       autoComplete="new-password"
                       aria-invalid={!!errors.password}
                       {...register("password")}
                     />
                   </Field>
                   <Field label="Confirmar contraseña" htmlFor="confirm" required error={errors.confirm?.message}>
-                    <Input
+                    <PasswordInput
                       id="confirm"
-                      type="password"
                       autoComplete="new-password"
                       aria-invalid={!!errors.confirm}
                       {...register("confirm")}

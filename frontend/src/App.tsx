@@ -62,6 +62,7 @@ const DashboardHistorias = lazy(
 const DashboardEstudios = lazy(
   () => import("@/pages/dashboard/EstudiosCompartidos")
 )
+const DashboardPedidosHC = lazy(() => import("@/pages/dashboard/PedidosHC"))
 const DashboardAuditoria = lazy(() => import("@/pages/dashboard/Auditoria"))
 const DashboardAutorizaciones = lazy(() => import("@/pages/dashboard/Autorizaciones"))
 const DashboardPlan = lazy(() => import("@/pages/dashboard/Plan"))
@@ -102,6 +103,8 @@ function App() {
           />
           <Route path="/dashboard/historias" element={<DashboardHistorias />} />
           <Route path="/dashboard/estudios" element={<DashboardEstudios />} />
+          {/* Fase AE: pedidos de copia de la HC (Ley 26.529, art. 14). */}
+          <Route path="/dashboard/pedidos-hc" element={<DashboardPedidosHC />} />
           {/* Fase L: funciones que dependen del plan de la clínica. */}
           <Route
             path="/dashboard/auditoria"

@@ -682,6 +682,43 @@ if (require('./utils/mercadopago').configurado()) {
 }
 
 // ---------------------------------------------------------------------------
+// Fase AE: pedidos de copia de la HC. Cada hora: recordatorios a las 24 h y 6 h del
+// vencimiento y entrega automática de la copia completa a las 48 h (Ley 26.529,
+// art. 14). Corre siempre (no depende del mailer: avisa también por la campana).
+// Para hostings que duermen: POST /internal/control-hc-solicitudes desde un cron
+// externo, con el header x-cron-token = CRON_TOKEN (o REMINDERS_TOKEN).
+// ---------------------------------------------------------------------------
+const { controlVencimientos } = require('./utils/hcSolicitudes');
+
+async function correrControlHc(origen) {
+    try {
+        const r = await controlVencimientos();
+        if (r.recordatorios || r.entregadas || r.errores) {
+            console.log(`[control pedidos de HC] (${origen})`, JSON.stringify(r));
+        }
+        return r;
+    } catch (e) {
+        console.error(`[control pedidos de HC] (${origen}) error:`, e.message);
+        throw e;
+    }
+}
+
+app.post('/internal/control-hc-solicitudes', async (req, res) => {
+    const esperado = process.env.CRON_TOKEN || process.env.REMINDERS_TOKEN;
+    if (!esperado || req.get('x-cron-token') !== esperado) {
+        return res.status(403).json({ error: 'No autorizado' });
+    }
+    try {
+        res.json({ ok: true, ...(await correrControlHc('cron externo')) });
+    } catch {
+        res.status(500).json({ error: 'Error en el control de pedidos de historia clínica' });
+    }
+});
+
+setTimeout(() => correrControlHc('arranque').catch(() => {}), 30 * 1000).unref();
+setInterval(() => correrControlHc('cada hora').catch(() => {}), 60 * 60 * 1000).unref();
+
+// ---------------------------------------------------------------------------
 // Fallback del SPA (solo producción)
 // Cualquier GET de navegación que no sea una ruta de API ni un archivo estático
 // devuelve el index.html del build, para que el routing client-side y el 404

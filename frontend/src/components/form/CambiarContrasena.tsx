@@ -6,10 +6,10 @@ import { toast } from "sonner"
 import { KeyRound, Loader2 } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Field } from "@/components/form/Field"
 import { api, ApiError } from "@/lib/api"
+import { PasswordInput } from "@/components/form/PasswordInput"
 
 const schema = z
   .object({
@@ -71,9 +71,8 @@ export function CambiarContrasenaForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className={cn("grid gap-4", className)} noValidate>
       <Field label="Contraseña actual" htmlFor="pass-actual" error={errors.actual?.message}>
-        <Input
+        <PasswordInput
           id="pass-actual"
-          type="password"
           autoComplete="current-password"
           className="h-10"
           aria-invalid={!!errors.actual}
@@ -86,9 +85,8 @@ export function CambiarContrasenaForm({
         error={errors.nueva?.message}
         hint="Mínimo 8 caracteres."
       >
-        <Input
+        <PasswordInput
           id="pass-nueva"
-          type="password"
           autoComplete="new-password"
           className="h-10"
           aria-invalid={!!errors.nueva}
@@ -96,9 +94,8 @@ export function CambiarContrasenaForm({
         />
       </Field>
       <Field label="Repetí la contraseña nueva" htmlFor="pass-confirm" error={errors.confirm?.message}>
-        <Input
+        <PasswordInput
           id="pass-confirm"
-          type="password"
           autoComplete="new-password"
           className="h-10"
           aria-invalid={!!errors.confirm}

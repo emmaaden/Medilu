@@ -3,7 +3,6 @@ import { Navigate } from "react-router-dom"
 import { toast } from "sonner"
 import {
   Loader2,
-  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   CheckCircle2,
@@ -69,6 +68,7 @@ import {
 } from "@/lib/auditoria"
 import { useAuth } from "@/contexts/AuthContext"
 import { SkeletonTabla, SkeletonIndicadores, SkeletonDetalle, PageSkeleton } from "@/components/site/Skeletons"
+import { Paginacion } from "@/components/site/Paginacion"
 
 // Valor "sin filtro" de los Select (Radix no admite value="").
 const TODOS = "todos"
@@ -90,40 +90,6 @@ function mensajeError(err: unknown, fallback: string) {
 function EstadoBadge({ estado }: { estado: EstadoAuditoria }) {
   const meta = ESTADO_AUDITORIA[estado] ?? ESTADO_AUDITORIA.pendiente
   return <Badge variant={meta.variant}>{meta.label}</Badge>
-}
-
-function Paginacion({
-  page,
-  total,
-  pageSize,
-  onPage,
-}: Paginado & { onPage: (p: number) => void }) {
-  const paginas = Math.max(1, Math.ceil(total / pageSize))
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pt-4 text-sm text-muted-foreground">
-      <span>
-        {total} {total === 1 ? "resultado" : "resultados"} · página {page} de {paginas}
-      </span>
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page <= 1}
-          onClick={() => onPage(page - 1)}
-        >
-          <ChevronLeft /> Anterior
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={page >= paginas}
-          onClick={() => onPage(page + 1)}
-        >
-          Siguiente <ChevronRight />
-        </Button>
-      </div>
-    </div>
-  )
 }
 
 /* =============================== Página =============================== */

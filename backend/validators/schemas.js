@@ -122,6 +122,8 @@ module.exports = {
         }),
         // Fase N2: aparecer (o no) en la reserva pública de turnos.
         turnosOnline: z.object({ activo: z.boolean() }),
+        // Fase AE: cómo ve el paciente su historia clínica.
+        accesoHc: z.object({ modo: z.enum(['automatico', 'a_solicitud']) }),
     },
 
     clinica: {
@@ -241,6 +243,20 @@ module.exports = {
         responsables: z.object({ dni }),
         agregarResponsable: z.object({ dni, email: z.email('Email inválido'), parentesco: parentesco.optional() }),
         quitarResponsable: z.object({ dni, email: z.email('Email inválido') }),
+        // Fase AE: compartir la HC con el paciente (resumen por secciones o copia completa).
+        compartirOpciones: z.object({ dni }),
+        compartirHc: z.object({
+            dni,
+            tipo: z.enum(['resumen', 'copia_completa']),
+            secciones: z.array(z.enum(['registros', 'diagnosticos', 'practicas', 'odontograma',
+                'crecimiento', 'vacunas', 'desarrollo', 'perinatal'])).max(8).optional(),
+            desde: fechaQuery,
+            hasta: fechaQuery,
+            resumen: z.string().max(10000, 'El resumen es demasiado largo (máximo 10.000 caracteres).').optional(),
+        }),
+        entregarSolicitud: z.object({
+            nota: z.string().max(10000, 'La nota es demasiado larga (máximo 10.000 caracteres).').optional(),
+        }),
     },
 
     // Fase AB: centro de notificaciones del panel.
@@ -309,6 +325,10 @@ module.exports = {
         vincularHistoria: z.object({
             codigo: z.string().trim().min(1, 'Ingresá el código').max(20, 'Código demasiado largo'),
         }),
+        // Fase AE: pedir la copia de la HC a una de sus clínicas.
+        solicitarHc: z.object({
+            clinicaId: z.uuid('Elegí el lugar de atención'),
+        }),
     },
 
     profesional: {
@@ -316,6 +336,8 @@ module.exports = {
         savePrecio: z.object({ precio: z.union([z.string().max(50), z.number()]) }),
         // Fase N3: aparecer (o no) en la reserva pública de turnos.
         saveTurnosOnline: z.object({ activo: z.boolean() }),
+        // Fase AF: mostrar (o no) el perfil público al reservar.
+        savePerfilPublico: z.object({ activo: z.boolean() }),
         saveDirec: z.object({ direccion: z.string().max(200, 'Dirección demasiado larga') }),
     },
 
@@ -501,6 +523,11 @@ module.exports = {
         clinicas: z.object({
             q: z.string().trim().max(80, 'Búsqueda demasiado larga').optional(),
             page: paginaQuery,
+        }),
+        // Fase AF: buscador de profesionales de la reserva online.
+        profesionales: z.object({
+            q: z.string().trim().max(80, 'Búsqueda demasiado larga').optional(),
+            clinica: z.string().trim().max(120).optional(),
         }),
     },
 

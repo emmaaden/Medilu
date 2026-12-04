@@ -20,6 +20,8 @@ type Clinica = {
   descripcion: string | null
   // Fase N2: si aparece en la reserva pública de turnos.
   turnos_online: boolean
+  // Fase AE: el paciente ve su HC en vivo o solo lo que le comparten.
+  acceso_hc_paciente: "automatico" | "a_solicitud"
 }
 
 const MAX_DIRECCION = 200
@@ -31,6 +33,7 @@ export function DatosClinica() {
   const [descripcion, setDescripcion] = useState("")
   const [guardando, setGuardando] = useState(false)
   const [cambiandoOnline, setCambiandoOnline] = useState(false)
+  const [cambiandoHc, setCambiandoHc] = useState(false)
 
   useEffect(() => {
     api
@@ -91,6 +94,28 @@ export function DatosClinica() {
     }
   }
 
+  // Fase AE: encendido = el paciente ve su HC en vivo ('automatico').
+  async function cambiarAccesoHc(enVivo: boolean) {
+    setCambiandoHc(true)
+    try {
+      const d = await api.put<{ clinica: Clinica }>("/admin/clinica/acceso-hc", {
+        modo: enVivo ? "automatico" : "a_solicitud",
+      })
+      setClinica((c) => (c ? { ...c, acceso_hc_paciente: d.clinica.acceso_hc_paciente } : c))
+      toast.success(
+        enVivo
+          ? "Tus pacientes ven su historia clínica en su cuenta."
+          : "Tus pacientes ven solo lo que les compartas y pueden pedir la copia."
+      )
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "No se pudo cambiar la opción."
+      )
+    } finally {
+      setCambiandoHc(false)
+    }
+  }
+
   return (
     <Card>
       <CardContent className="p-4 sm:p-6">
@@ -130,6 +155,29 @@ export function DatosClinica() {
                 checked={clinica.turnos_online}
                 disabled={cambiandoOnline}
                 onCheckedChange={cambiarTurnosOnline}
+              />
+            </div>
+          </div>
+
+          <div className="mt-3 flex items-start justify-between gap-4 rounded-lg border border-border p-4">
+            <div className="min-w-0">
+              <Label htmlFor="clinica-acceso-hc" className="text-sm font-medium">
+                El paciente ve su historia clínica en su cuenta
+              </Label>
+              <p id="clinica-acceso-hc-hint" className="mt-1 text-sm text-muted-foreground">
+                {clinica.acceso_hc_paciente !== "a_solicitud"
+                  ? "Ve sus consultas, el odontograma y los datos pediátricos apenas los cargan."
+                  : "Ve solo lo que el profesional le comparte. Si pide la copia de su historia clínica, hay que entregársela completa dentro de las 48 horas (Ley 26.529); si nadie la entrega, Medilu la entrega sola."}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+              {cambiandoHc && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              <Switch
+                id="clinica-acceso-hc"
+                aria-describedby="clinica-acceso-hc-hint"
+                checked={clinica.acceso_hc_paciente !== "a_solicitud"}
+                disabled={cambiandoHc}
+                onCheckedChange={cambiarAccesoHc}
               />
             </div>
           </div>

@@ -22,5 +22,6 @@ router.use(requireAuth);
 
 router.post('/upload', upload.single('avatar'), avatarsController.uploadAvatar);
 router.post('/get-img', avatarsController.getAvatar);
+router.delete('/', avatarsController.deleteAvatar); // Fase AF: quitar la foto
 
 module.exports = router;

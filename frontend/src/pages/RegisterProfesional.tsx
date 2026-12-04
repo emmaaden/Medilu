@@ -14,6 +14,7 @@ import { LEGAL_VERSION } from "@/lib/site"
 import { SelectField, type Option } from "@/components/form/SelectField"
 import { Container } from "@/components/site/Section"
 import { api, ApiError } from "@/lib/api"
+import { PasswordInput } from "@/components/form/PasswordInput"
 
 const schema = z
   .object({
@@ -241,7 +242,7 @@ export default function RegisterProfesional() {
                 <Input id="email" type="email" autoComplete="email" className="h-10" aria-invalid={!!errors.email} {...register("email")} />
               </Field>
               <Field label="Contraseña" htmlFor="password" required error={errors.password?.message}>
-                <Input id="password" type="password" autoComplete="new-password" className="h-10" aria-invalid={!!errors.password} {...register("password")} />
+                <PasswordInput id="password" autoComplete="new-password" className="h-10" aria-invalid={!!errors.password} {...register("password")} />
               </Field>
 
               <div className="sm:col-span-2">

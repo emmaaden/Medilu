@@ -17,6 +17,7 @@ import { COBERTURA_VACIA, coberturaPayload, type Cobertura } from "@/lib/catalog
 import { Container } from "@/components/site/Section"
 import { api, ApiError } from "@/lib/api"
 import { errorFechaNacimiento, FECHA_NAC_MIN, hoyAR } from "@/lib/fecha"
+import { PasswordInput } from "@/components/form/PasswordInput"
 
 const schema = z.object({
   dni: z.string().min(6, "DNI inválido"),
@@ -195,7 +196,7 @@ export default function RegisterPaciente() {
               </Field>
 
               <Field label="Contraseña" htmlFor="password" required error={errors.password?.message}>
-                <Input id="password" type="password" autoComplete="new-password" className="h-10" aria-invalid={!!errors.password} {...register("password")} />
+                <PasswordInput id="password" autoComplete="new-password" className="h-10" aria-invalid={!!errors.password} {...register("password")} />
               </Field>
 
               <div className="sm:col-span-2">
