@@ -87,14 +87,26 @@ export function drawLogo(doc: jsPDF, x: number, y: number, height: number) {
   }
 }
 
+/** Fase AE: datos extra para un documento compartido (resumen o copia de la HC). */
+export type OpcionesPdf = {
+  /** Título arriba a la derecha (por defecto "Historial clínico del paciente"). */
+  titulo?: string
+  /** Renglones en gris bajo los datos del paciente: quién lo compartió y cuándo. */
+  detalle?: string[]
+  /** Texto del profesional (resumen o nota), antes de las consultas. */
+  nota?: { titulo: string; texto: string }
+  /** Nombre del archivo (por defecto Historial_<nombre>.pdf). */
+  archivo?: string
+}
+
 /** Genera y descarga el PDF del historial clínico de un paciente. */
-export function downloadPatientHistoryPdf(p: Paciente) {
+export function downloadPatientHistoryPdf(p: Paciente, opciones: OpcionesPdf = {}) {
   const doc = new jsPDF()
   drawLogo(doc, 10, 15, 10)
   doc.setFontSize(12)
   doc.setFont("helvetica", "normal")
   doc.setTextColor(96, 109, 125)
-  doc.text("Historial clínico del paciente", 200, 23, { align: "right" })
+  doc.text(opciones.titulo ?? "Historial clínico del paciente", 200, 23, { align: "right" })
   doc.setTextColor(0, 0, 0)
   doc.setDrawColor(29, 92, 170)
   doc.setLineWidth(0.5)
@@ -117,17 +129,20 @@ export function downloadPatientHistoryPdf(p: Paciente) {
     ...(p.plan ? ([["Plan", p.plan]] as [string, string][]) : []),
     ["Fecha de apertura", p.fechaApertura ?? "N/A"],
   ]
+  const conValor = ([l, v]: [string, string]) => l === "Nombre" || (v.trim() !== "" && v !== "N/A")
+  const izquierda = left.filter(conValor)
+  const derecha = right.filter(conValor)
   let yL = 45
   let yR = 45
   doc.setFontSize(12)
-  left.forEach(([l, v]) => {
+  izquierda.forEach(([l, v]) => {
     doc.setFont("helvetica", "bold")
     doc.text(`${l}:`, 10, yL)
     doc.setFont("helvetica", "normal")
     doc.text(String(v), 40, yL)
     yL += 10
   })
-  right.forEach(([l, v]) => {
+  derecha.forEach(([l, v]) => {
     doc.setFont("helvetica", "bold")
     doc.text(`${l}:`, 110, yR)
     doc.setFont("helvetica", "normal")
@@ -140,10 +155,6 @@ export function downloadPatientHistoryPdf(p: Paciente) {
   const lineY = Math.max(yL, yR) + 5
   doc.line(10, lineY, 200, lineY)
   let y = lineY + 10
-  doc.setFontSize(14)
-  doc.setFont("helvetica", "bold")
-  doc.text("Historial médico", 10, y)
-  y += 10
 
   const maxHeight = doc.internal.pageSize.height - 10
   const line = (text: string, bold = false) => {
@@ -155,6 +166,45 @@ export function downloadPatientHistoryPdf(p: Paciente) {
     doc.setFontSize(12)
     doc.text(text, 10, y)
     y += 7
+  }
+
+  // Fase AE: quién compartió el documento y cuándo, y el texto del profesional.
+  if (opciones.detalle?.length) {
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(10)
+    doc.setTextColor(96, 109, 125)
+    opciones.detalle.forEach((d) => {
+      doc.splitTextToSize(d, 190).forEach((l: string) => {
+        doc.text(l, 10, y)
+        y += 5
+      })
+    })
+    doc.setTextColor(0, 0, 0)
+    y += 5
+  }
+  if (opciones.nota?.texto.trim()) {
+    line(opciones.nota.titulo, true)
+    opciones.nota.texto
+      .split(/\r?\n/)
+      .forEach((parrafo) => doc.splitTextToSize(parrafo || " ", 180).forEach((l: string) => line(l)))
+    y += 3
+    if (y > maxHeight) {
+      doc.addPage()
+      y = 20
+    }
+    doc.line(10, y, 200, y)
+    y += 10
+  }
+
+  if ((p.history || []).length) {
+    if (y > maxHeight - 10) {
+      doc.addPage()
+      y = 20
+    }
+    doc.setFontSize(14)
+    doc.setFont("helvetica", "bold")
+    doc.text("Historial médico", 10, y)
+    y += 10
   }
 
   ;(p.history || []).forEach((entry) => {
@@ -215,6 +265,6 @@ export function downloadPatientHistoryPdf(p: Paciente) {
     y = 20
   }
   doc.setFont("helvetica", "bold")
-  doc.text("Fin del historial clínico", 10, y + 5)
-  doc.save(`Historial_${p.fullName}.pdf`)
+  doc.text(opciones.titulo ? "Fin del documento" : "Fin del historial clínico", 10, y + 5)
+  doc.save(opciones.archivo ?? `Historial_${p.fullName}.pdf`)
 }

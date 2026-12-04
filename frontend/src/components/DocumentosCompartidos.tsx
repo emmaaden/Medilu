@@ -19,7 +19,7 @@ import { CodificacionResumen } from "@/components/form/CodificacionEditor"
 import { SkeletonLista, SkeletonTarjetas } from "@/components/site/Skeletons"
 import { api, ApiError } from "@/lib/api"
 import { formatFecha, formatFechaHora } from "@/lib/fecha"
-import { downloadPatientHistoryPdf, type HistoryEntry, type Paciente } from "@/lib/patientPdf"
+import { downloadPatientHistoryPdf, type HistoryEntry, type OpcionesPdf, type Paciente } from "@/lib/patientPdf"
 import type { DatosPediatricos } from "@/lib/pediatria/tipos"
 
 /**
@@ -78,6 +78,48 @@ function titulo(c: Compartido) {
   return c.tipo === "copia_completa" ? "Copia completa de tu historia clínica" : "Resumen de tu historia clínica"
 }
 
+const TZ = "America/Argentina/Buenos_Aires"
+
+// Mismos formatos que el PDF de "Mi historia" (backend/controllers/miCuentaController.js),
+// para que los dos PDF se lean igual.
+
+/** "YYYY-MM-DD" -> "29/08/2008", sin pasar por Date (no se corre de día por el huso). */
+function diaNumerico(ymd: string) {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : ymd
+}
+
+/** Instante -> "08/08/2025, 10:38" en hora argentina. */
+function fechaHoraNumerica(iso: string) {
+  return new Date(iso).toLocaleString("es-AR", {
+    timeZone: TZ,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+}
+
+/** Instante -> "8/8/2025" en hora argentina. */
+function fechaCorta(iso: string) {
+  return new Date(iso).toLocaleDateString("es-AR", { timeZone: TZ })
+}
+
+/** Edad en años a hoy (Argentina) desde "YYYY-MM-DD". */
+function edadDesde(ymd: string) {
+  const m = ymd.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return ""
+  const [y, mo, d] = new Date()
+    .toLocaleDateString("en-CA", { timeZone: TZ })
+    .split("-")
+    .map(Number)
+  let edad = y - Number(m[1])
+  if (mo < Number(m[2]) || (mo === Number(m[2]) && d < Number(m[3]))) edad--
+  return edad >= 0 ? String(edad) : ""
+}
+
 /** El documento en el formato del PDF de la historia clínica. */
 function aPaciente(d: Detalle): Paciente {
   const s = d.snapshot
@@ -88,19 +130,19 @@ function aPaciente(d: Detalle): Paciente {
     email: "",
     dni: s.paciente.dni,
     direccion: "",
-    fechaNacimiento: s.paciente.fechaNacimiento ? formatFecha(s.paciente.fechaNacimiento) : "",
-    edad: "",
+    fechaNacimiento: s.paciente.fechaNacimiento ? diaNumerico(s.paciente.fechaNacimiento) : "",
+    edad: s.paciente.fechaNacimiento ? edadDesde(s.paciente.fechaNacimiento) : "",
     obraSocial: s.paciente.obraSocial,
     nroAfiliado: s.paciente.nroAfiliado,
     plan: s.paciente.plan,
     sexo: s.paciente.sexo,
-    fechaApertura: registros.length ? formatFecha(registros[0].fecha) : "",
+    fechaApertura: registros.length ? fechaCorta(registros[0].fecha) : "",
     clinicas: s.clinica ? [s.clinica] : [],
     history: registros.map((r) => ({
       clinica: s.clinica || "",
       profesional: r.profesional,
       area: r.area,
-      fecha: formatFechaHora(r.fecha),
+      fecha: fechaHoraNumerica(r.fecha),
       importado: r.importado,
       sintomas: r.sintomas || "",
       diagnostico: r.diagnostico || "",
@@ -109,6 +151,30 @@ function aPaciente(d: Detalle): Paciente {
       diagnosticos: r.diagnosticos || [],
       practicas: r.practicas || [],
     })),
+  }
+}
+
+/** Encabezado del PDF: qué documento es, quién lo compartió y cuándo, y la nota. */
+function opcionesPdf(d: Detalle): OpcionesPdf {
+  const s = d.snapshot
+  const copia = d.tipo === "copia_completa"
+  const quien = [d.clinica || s.clinica, d.profesional || s.profesional].filter(Boolean).join(" · ")
+  const rango =
+    s.rango && (s.rango.desde || s.rango.hasta)
+      ? `Consultas${s.rango.desde ? ` desde el ${diaNumerico(s.rango.desde)}` : ""}${
+          s.rango.hasta ? ` hasta el ${diaNumerico(s.rango.hasta)}` : ""
+        }.`
+      : ""
+  return {
+    titulo: copia ? "Copia de la historia clínica" : "Resumen de la historia clínica",
+    detalle: [
+      `Compartido el ${fechaHoraNumerica(d.creadoEn)} hs${quien ? ` por ${quien}` : ""}.`,
+      d.automatico ? "Entregado automáticamente por Medilu al vencer el plazo de 48 horas (Ley 26.529)." : "",
+      rango,
+      "Refleja la historia clínica al momento de generarse: no incluye consultas posteriores.",
+    ].filter(Boolean),
+    nota: s.resumen ? { titulo: copia ? "Nota del profesional" : "Resumen del profesional", texto: s.resumen } : undefined,
+    archivo: `${copia ? "Copia_HC" : "Resumen_HC"}_${s.paciente.fullName}_${new Date(d.creadoEn).toLocaleDateString("en-CA", { timeZone: TZ })}.pdf`,
   }
 }
 
@@ -318,12 +384,12 @@ function VerDocumento({ id, onClose }: { id: number | null; onClose: () => void 
         )}
 
         <DialogFooter>
-          {doc && (doc.snapshot.registros || []).length > 0 && (
+          {doc && ((doc.snapshot.registros || []).length > 0 || !!doc.snapshot.resumen) && (
             <Button
               variant="outline"
               onClick={() => {
                 try {
-                  downloadPatientHistoryPdf(aPaciente(doc))
+                  downloadPatientHistoryPdf(aPaciente(doc), opcionesPdf(doc))
                 } catch {
                   toast.error("No se pudo generar el PDF.")
                 }
