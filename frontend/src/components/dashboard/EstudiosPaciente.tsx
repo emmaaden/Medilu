@@ -3,13 +3,17 @@ import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import {
   ArrowLeft,
+  Building2,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   Image as ImageIcon,
   Loader2,
   Share2,
   Trash2,
   UploadCloud,
+  UserCheck,
   UserRound,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -17,6 +21,8 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Label } from "@/components/ui/label"
 import {
   Select,
   SelectContent,
@@ -35,6 +41,7 @@ import {
 import { Field } from "@/components/form/Field"
 import { SkeletonBloque } from "@/components/site/Skeletons"
 import { ListaPacientes } from "@/components/dashboard/ListaPacientes"
+import { VistaPreviaEstudio, descargarEstudio } from "@/components/VistaPreviaEstudio"
 import { useAuth } from "@/contexts/AuthContext"
 import { tieneFeature } from "@/lib/planes"
 import { api, ApiError } from "@/lib/api"
@@ -63,6 +70,8 @@ type EstudioDePaciente = {
   cargadoPor: CargadoPor | null
   /** true: lo cargó esta clínica (se puede borrar). false: lo compartió el paciente. */
   deMiClinica: boolean
+  /** Fase AI: si el paciente lo ve en "Mis estudios". */
+  compartidoPaciente: boolean
 }
 
 const FORM_VACIO = {
@@ -70,6 +79,7 @@ const FORM_VACIO = {
   categoria: "laboratorio" as CategoriaId,
   fechaEstudio: "",
   descripcion: "",
+  compartirPaciente: true,
 }
 
 function formatFecha(iso: string) {
@@ -108,6 +118,9 @@ export function EstudiosPaciente() {
   const [descargando, setDescargando] = useState<number | null>(null)
   const [eliminar, setEliminar] = useState<EstudioDePaciente | null>(null)
   const [eliminando, setEliminando] = useState(false)
+  const [previa, setPrevia] = useState<EstudioDePaciente | null>(null)
+  const [cambiando, setCambiando] = useState<number | null>(null)
+  const [dejarDeCompartir, setDejarDeCompartir] = useState<EstudioDePaciente | null>(null)
 
   function elegirPaciente(nuevoDni: string | null) {
     const p = new URLSearchParams(params)
@@ -186,6 +199,7 @@ export function EstudiosPaciente() {
       fd.append("categoria", form.categoria)
       if (form.fechaEstudio) fd.append("fechaEstudio", form.fechaEstudio)
       if (form.descripcion.trim()) fd.append("descripcion", form.descripcion.trim())
+      fd.append("compartirPaciente", String(form.compartirPaciente))
       const r = await api.upload<{ message: string }>("/estudios/paciente", fd)
       toast.success(r.message || "Estudio cargado.")
       setForm(FORM_VACIO)
@@ -202,12 +216,31 @@ export function EstudiosPaciente() {
   async function descargar(e: EstudioDePaciente) {
     setDescargando(e.id)
     try {
-      const { url } = await api.get<{ url: string }>(`/estudios/${e.id}/descargar`)
-      window.open(url, "_blank", "noopener,noreferrer")
+      await descargarEstudio(e.id)
     } catch {
-      toast.error("No se pudo abrir el estudio.")
+      toast.error("No se pudo descargar el estudio.")
     } finally {
       setDescargando(null)
+    }
+  }
+
+  // Fase AI: compartir / dejar de compartir con el paciente.
+  async function cambiarCompartido(e: EstudioDePaciente, compartir: boolean) {
+    setCambiando(e.id)
+    try {
+      const url = `/estudios/paciente/${e.id}/compartir`
+      const r = compartir
+        ? await api.post<{ message: string }>(url, {})
+        : await api.del<{ message: string }>(url)
+      toast.success(r.message)
+      setEstudios((l) =>
+        l.map((x) => (x.id === e.id ? { ...x, compartidoPaciente: compartir } : x))
+      )
+      setDejarDeCompartir(null)
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "No se pudo actualizar el estudio.")
+    } finally {
+      setCambiando(null)
     }
   }
 
@@ -272,7 +305,7 @@ export function EstudiosPaciente() {
                   <UploadCloud className="size-5 text-primary" /> Cargar estudio
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {paciente.nombre} lo va a ver en "Mis estudios". PDF, PNG o JPG, hasta 10 MB.
+                  PDF, PNG o JPG, hasta 10 MB.
                 </p>
                 <form onSubmit={subir} className="mt-4 space-y-4">
                   <Field label="Archivo" htmlFor="estudio-pro-archivo" required>
@@ -329,6 +362,24 @@ export function EstudiosPaciente() {
                       onChange={(ev) => setForm({ ...form, descripcion: ev.target.value })}
                     />
                   </Field>
+                  <div className="flex items-start gap-3 rounded-lg border border-border p-3">
+                    <Checkbox
+                      id="estudio-pro-compartir"
+                      className="mt-0.5"
+                      checked={form.compartirPaciente}
+                      onCheckedChange={(v) => setForm({ ...form, compartirPaciente: v === true })}
+                    />
+                    <div className="space-y-0.5">
+                      <Label htmlFor="estudio-pro-compartir" className="font-medium">
+                        Compartir con el paciente
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        {form.compartirPaciente
+                          ? `${paciente.nombre} lo va a ver en "Mis estudios" y le llega un aviso.`
+                          : "Queda solo para la clínica. Podés compartirlo después."}
+                      </p>
+                    </div>
+                  </div>
                   <Button type="submit" disabled={subiendo}>
                     {subiendo ? <Loader2 className="animate-spin" /> : <UploadCloud />}
                     Cargar estudio
@@ -357,9 +408,17 @@ export function EstudiosPaciente() {
                         <Badge variant="secondary" className="font-normal">
                           {CATEGORIA_LABEL[e.categoria] ?? e.categoria}
                         </Badge>
-                        {!e.deMiClinica && (
+                        {!e.deMiClinica ? (
                           <Badge variant="outline" className="gap-1 font-normal">
                             <Share2 className="size-3" /> Compartido por el paciente
+                          </Badge>
+                        ) : e.compartidoPaciente ? (
+                          <Badge variant="outline" className="gap-1 font-normal">
+                            <UserCheck className="size-3" /> Lo ve el paciente
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="gap-1 font-normal text-muted-foreground">
+                            <Building2 className="size-3" /> Solo la clínica
                           </Badge>
                         )}
                       </p>
@@ -374,10 +433,14 @@ export function EstudiosPaciente() {
                         </p>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto">
+                      <Button variant="outline" size="sm" onClick={() => setPrevia(e)}>
+                        <Eye /> Ver
+                      </Button>
                       <Button
                         variant="outline"
-                        size="sm"
+                        size="icon"
+                        aria-label={`Descargar ${e.titulo}`}
                         onClick={() => descargar(e)}
                         disabled={descargando === e.id}
                       >
@@ -386,8 +449,28 @@ export function EstudiosPaciente() {
                         ) : (
                           <Download />
                         )}
-                        Ver
                       </Button>
+                      {e.deMiClinica && puedeCargar && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={cambiando === e.id}
+                          onClick={() =>
+                            e.compartidoPaciente
+                              ? setDejarDeCompartir(e)
+                              : cambiarCompartido(e, true)
+                          }
+                        >
+                          {cambiando === e.id ? (
+                            <Loader2 className="animate-spin" />
+                          ) : e.compartidoPaciente ? (
+                            <EyeOff />
+                          ) : (
+                            <Share2 />
+                          )}
+                          {e.compartidoPaciente ? "Dejar de compartir" : "Compartir con el paciente"}
+                        </Button>
+                      )}
                       {e.deMiClinica && puedeCargar && (
                         <Button
                           variant="ghost"
@@ -414,13 +497,44 @@ export function EstudiosPaciente() {
         </>
       )}
 
+      <VistaPreviaEstudio estudio={previa} onOpenChange={(o) => !o && setPrevia(null)} />
+
+      <Dialog open={!!dejarDeCompartir} onOpenChange={(o) => !o && setDejarDeCompartir(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Dejar de compartir con el paciente</DialogTitle>
+            <DialogDescription>
+              {dejarDeCompartir
+                ? `"${dejarDeCompartir.titulo}" va a desaparecer de "Mis estudios" del paciente. Si él lo había compartido con otros profesionales, ellos también dejan de verlo. El estudio sigue en la clínica y podés volver a compartirlo.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDejarDeCompartir(null)}
+              disabled={cambiando !== null}
+            >
+              No, volver
+            </Button>
+            <Button
+              onClick={() => dejarDeCompartir && cambiarCompartido(dejarDeCompartir, false)}
+              disabled={cambiando !== null}
+            >
+              {cambiando !== null ? <Loader2 className="animate-spin" /> : <EyeOff />}
+              Sí, dejar de compartir
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={!!eliminar} onOpenChange={(o) => !o && setEliminar(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Eliminar estudio</DialogTitle>
             <DialogDescription>
               {eliminar
-                ? `¿Seguro que querés eliminar "${eliminar.titulo}"? El paciente dejará de verlo en "Mis estudios" y se borrará el archivo. No se puede deshacer.`
+                ? `¿Seguro que querés eliminar "${eliminar.titulo}"? Se borra el archivo${eliminar.compartidoPaciente ? ' y el paciente deja de verlo en "Mis estudios"' : ""}. No se puede deshacer.`
                 : ""}
             </DialogDescription>
           </DialogHeader>

@@ -36,6 +36,9 @@ router.get('/compartidos-conmigo', requireRole('profesional'), estudioController
 router.get('/paciente', requireRole('profesional'), estudioController.listarDePaciente);
 router.post('/paciente', cargarEstudios, upload.single('archivo'), estudioController.subirAPaciente);
 router.delete('/paciente/:id', cargarEstudios, estudioController.eliminarDePaciente);
+// Fase AI: compartir / dejar de compartir con el paciente.
+router.post('/paciente/:id/compartir', cargarEstudios, estudioController.compartirConPaciente);
+router.delete('/paciente/:id/compartir', cargarEstudios, estudioController.dejarDeCompartirConPaciente);
 
 // Buscador de profesionales para compartir (paciente).
 router.get('/profesionales/buscar', requireRole('paciente'), estudioController.buscarProfesionales);

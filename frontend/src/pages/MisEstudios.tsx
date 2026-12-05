@@ -15,6 +15,7 @@ import {
   UserPlus,
   X,
   Stethoscope,
+  Eye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -41,6 +42,7 @@ import { Container, PageHero } from "@/components/site/Section"
 import { api, ApiError } from "@/lib/api"
 import { useUser } from "@/hooks/useUser"
 import { SkeletonLista, SkeletonTarjetas, PageSkeleton } from "@/components/site/Skeletons"
+import { VistaPreviaEstudio, descargarEstudio } from "@/components/VistaPreviaEstudio"
 import {
   CATEGORIAS,
   CATEGORIA_LABEL,
@@ -99,6 +101,7 @@ export default function MisEstudios() {
   const [subirOpen, setSubirOpen] = useState(false)
   const [compartirId, setCompartirId] = useState<number | null>(null)
   const [eliminar, setEliminar] = useState<Estudio | null>(null)
+  const [previa, setPrevia] = useState<Estudio | null>(null)
 
   // El estudio del diálogo de compartir se deriva de la lista (por id) para que
   // sus "compartidos" se refresquen al recargar tras compartir/revocar.
@@ -127,10 +130,9 @@ export default function MisEstudios() {
   async function descargar(e: Estudio) {
     setDescargando(e.id)
     try {
-      const { url } = await api.get<{ url: string }>(`/estudios/${e.id}/descargar`)
-      window.open(url, "_blank", "noopener,noreferrer")
+      await descargarEstudio(e.id)
     } catch {
-      toast.error("No se pudo abrir el estudio.")
+      toast.error("No se pudo descargar el estudio.")
     } finally {
       setDescargando(null)
     }
@@ -237,6 +239,9 @@ export default function MisEstudios() {
                         )}
                       </div>
                       <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto">
+                        <Button variant="outline" size="sm" onClick={() => setPrevia(e)}>
+                          <Eye /> Ver
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -287,6 +292,8 @@ export default function MisEstudios() {
         onOpenChange={setSubirOpen}
         onSubido={cargar}
       />
+
+      <VistaPreviaEstudio estudio={previa} onOpenChange={(o) => !o && setPrevia(null)} />
 
       <CompartirDialog
         estudio={compartir}

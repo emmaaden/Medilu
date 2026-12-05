@@ -8,6 +8,7 @@ import {
   Image as ImageIcon,
   FileText,
   User,
+  Eye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -17,6 +18,7 @@ import { Container } from "@/components/site/Section"
 import { api } from "@/lib/api"
 import { SkeletonTarjetas } from "@/components/site/Skeletons"
 import { EstudiosPaciente } from "@/components/dashboard/EstudiosPaciente"
+import { VistaPreviaEstudio, descargarEstudio } from "@/components/VistaPreviaEstudio"
 import { CATEGORIA_LABEL, formatSize, type CategoriaId } from "@/lib/estudios"
 
 type EstudioCompartido = {
@@ -93,6 +95,7 @@ export default function Estudios() {
 function CompartidosConmigo() {
   const [estudios, setEstudios] = useState<EstudioCompartido[] | null>(null)
   const [descargando, setDescargando] = useState<number | null>(null)
+  const [previa, setPrevia] = useState<EstudioCompartido | null>(null)
 
   useEffect(() => {
     api
@@ -118,10 +121,9 @@ function CompartidosConmigo() {
   async function descargar(e: EstudioCompartido) {
     setDescargando(e.id)
     try {
-      const { url } = await api.get<{ url: string }>(`/estudios/${e.id}/descargar`)
-      window.open(url, "_blank", "noopener,noreferrer")
+      await descargarEstudio(e.id)
     } catch {
-      toast.error("No se pudo abrir el estudio.")
+      toast.error("No se pudo descargar el estudio.")
     } finally {
       setDescargando(null)
     }
@@ -189,17 +191,24 @@ function CompartidosConmigo() {
                             </p>
                           )}
                         </div>
-                        <Button
-                          onClick={() => descargar(e)}
-                          disabled={descargando === e.id}
-                        >
-                          {descargando === e.id ? (
-                            <Loader2 className="animate-spin" />
-                          ) : (
-                            <Download />
-                          )}
-                          Ver
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button onClick={() => setPrevia(e)}>
+                            <Eye /> Ver
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            aria-label={`Descargar ${e.titulo}`}
+                            onClick={() => descargar(e)}
+                            disabled={descargando === e.id}
+                          >
+                            {descargando === e.id ? (
+                              <Loader2 className="animate-spin" />
+                            ) : (
+                              <Download />
+                            )}
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
                   </li>
@@ -209,6 +218,8 @@ function CompartidosConmigo() {
           ))}
         </div>
       )}
+
+      <VistaPreviaEstudio estudio={previa} onOpenChange={(o) => !o && setPrevia(null)} />
     </>
   )
 }
