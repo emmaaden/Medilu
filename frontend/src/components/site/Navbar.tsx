@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, NavLink } from "react-router-dom"
-import { Menu, LifeBuoy, LayoutDashboard, CalendarClock, LogOut } from "lucide-react"
+import { Menu, LifeBuoy, LayoutDashboard, CircleUserRound, LogOut } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import {
@@ -18,6 +18,7 @@ import { VistaBanner } from "@/components/VistaBanner"
 import { FamiliaBanner } from "@/components/FamiliaBanner"
 import { api } from "@/lib/api"
 import { ThemeToggle } from "@/components/site/ThemeToggle"
+import { NotificacionesMenu } from "@/components/dashboard/NotificacionesMenu"
 
 function DesktopLink({ to, label }: { to: string; label: string }) {
   return (
@@ -76,14 +77,16 @@ export function Navbar() {
 
         <div className="flex items-center gap-2">
           <ThemeToggle />
+          {/* Fase AH: campana del paciente (en móvil también, fuera del menú). */}
+          {user?.role === "paciente" && <NotificacionesMenu para="paciente" />}
           <div className="hidden items-center gap-2 md:flex">
             {user ? (
               <>
                 {user.role === "paciente" ? (
                   <Button asChild size="lg">
                     <Link to="/mis-turnos">
-                      <CalendarClock />
-                      Mis turnos
+                      <CircleUserRound />
+                      Mi cuenta
                     </Link>
                   </Button>
                 ) : (
@@ -162,7 +165,7 @@ export function Navbar() {
                     {user.role === "paciente" ? (
                       <SheetClose asChild>
                         <Button asChild size="lg" className="w-full">
-                          <Link to="/mis-turnos">Mis turnos</Link>
+                          <Link to="/mis-turnos">Mi cuenta</Link>
                         </Button>
                       </SheetClose>
                     ) : (

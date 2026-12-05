@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { Bell, BellOff, CalendarPlus, CalendarX, FileCheck, FileClock, UserCheck } from "lucide-react"
+import {
+  Bell,
+  BellOff,
+  CalendarClock,
+  CalendarPlus,
+  CalendarX,
+  FileCheck,
+  FileCheck2,
+  FileClock,
+  FolderHeart,
+  UserCheck,
+} from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -9,6 +20,8 @@ import { api } from "@/lib/api"
 
 /**
  * Fase AB: campana del panel con el centro de notificaciones.
+ * Fase AH: también la usa el paciente en el sitio (`para="paciente"`); el backend
+ * decide qué devolver según el rol de la sesión.
  * - El indicador muestra cuántas hay sin leer (se consulta cada minuto y al volver a
  *   la pestaña).
  * - Al abrir el centro se marcan como leídas; las que eran nuevas quedan resaltadas
@@ -23,6 +36,13 @@ type Tipo =
   | "hc_solicitud"
   | "hc_solicitud_por_vencer"
   | "hc_entregada_auto"
+  // Fase AH: avisos al paciente.
+  | "estudio_nuevo"
+  | "certificado_nuevo"
+  | "hc_compartida"
+  | "turno_confirmado"
+  | "turno_cancelado_clinica"
+  | "turno_reprogramado"
 
 type Notificacion = {
   id: number
@@ -43,10 +63,23 @@ const ICONO: Record<Tipo, typeof Bell> = {
   hc_solicitud: FileClock,
   hc_solicitud_por_vencer: FileClock,
   hc_entregada_auto: FileCheck,
+  estudio_nuevo: FolderHeart,
+  certificado_nuevo: FileCheck2,
+  hc_compartida: FileCheck,
+  turno_confirmado: CalendarPlus,
+  turno_cancelado_clinica: CalendarX,
+  turno_reprogramado: CalendarClock,
 }
 
 // Las que piden atención se resaltan en rojo.
-const URGENTE: Tipo[] = ["turno_cancelado", "hc_solicitud_por_vencer"]
+const URGENTE: Tipo[] = ["turno_cancelado", "hc_solicitud_por_vencer", "turno_cancelado_clinica"]
+
+const VACIO = {
+  staff:
+    "Acá vas a ver los turnos online, los datos que carguen tus pacientes y sus pedidos de historia clínica.",
+  paciente:
+    "Acá vas a ver los estudios, certificados y copias de tu historia clínica que te carguen, y los cambios en tus turnos.",
+}
 
 const CADA_MS = 60_000
 
@@ -66,7 +99,7 @@ function hace(iso: string) {
   })
 }
 
-export function NotificacionesMenu() {
+export function NotificacionesMenu({ para = "staff" }: { para?: "staff" | "paciente" }) {
   const navigate = useNavigate()
   const [abierto, setAbierto] = useState(false)
   const [noLeidas, setNoLeidas] = useState(0)
@@ -153,8 +186,7 @@ export function NotificacionesMenu() {
               <BellOff className="mx-auto size-6 text-muted-foreground" />
               <p className="mt-2 text-sm font-medium">No tenés notificaciones</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Acá vas a ver los turnos online, los datos que carguen tus pacientes y sus
-                pedidos de historia clínica.
+                {VACIO[para]}
               </p>
             </div>
           ) : (

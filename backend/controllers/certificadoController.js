@@ -13,6 +13,22 @@ const { getUserSupabase } = require('../middleware/userSupabase'); // por-JWT (R
 const { misPacienteIds } = require('../utils/fichasPaciente');
 const { generarCertificadoPdf } = require('../utils/certificadoPdf');
 const { errorDb } = require('../utils/errores');
+const { notificarPaciente } = require('../utils/notificaciones');
+
+// Fase AH: aviso al paciente de que tiene un certificado nuevo.
+function avisarCertificado({ idPaciente, clinicaId, profesionalNombre, idCertificado }) {
+    notificarPaciente({
+        idPaciente,
+        clinicaId,
+        tipo: 'certificado_nuevo',
+        titulo: 'Tenés un certificado nuevo',
+        cuerpo: profesionalNombre
+            ? `${profesionalNombre} te emitió un certificado médico.`
+            : 'Tu clínica te cargó un certificado médico.',
+        url: '/mis-certificados',
+        datos: { idCertificado },
+    });
+}
 
 const FIRMA_BUCKET = 'firmas';
 const CERT_BUCKET = 'certificados';
@@ -182,6 +198,8 @@ exports.generar = async (req, res) => {
             throw insErr;
         }
 
+        avisarCertificado({ idPaciente: paciente.idPaciente, clinicaId, profesionalNombre: prof.nombre, idCertificado: row.id });
+
         return res.status(201).json({ message: 'Certificado generado', id: row.id });
     } catch (err) {
         console.error('Error generando certificado:', err);
@@ -236,6 +254,8 @@ exports.subir = async (req, res) => {
             await supabase.storage.from(CERT_BUCKET).remove([path]).catch(() => {});
             throw insErr;
         }
+
+        avisarCertificado({ idPaciente: paciente.idPaciente, clinicaId, profesionalNombre: prof?.nombre, idCertificado: row.id });
 
         return res.status(201).json({ message: 'Certificado subido', id: row.id });
     } catch (err) {
