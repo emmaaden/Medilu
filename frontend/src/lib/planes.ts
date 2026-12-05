@@ -17,7 +17,7 @@ export const FEATURES = {
   certificados: "Certificados médicos con firma",
   odontologia: "Odontograma por caras",
   dictado: "Dictado por voz en la consulta",
-  estudios: "Estudios que comparten los pacientes",
+  estudios: "Estudios de pacientes: los que cargás y los que te comparten",
   importar_hc: "Importación de historias clínicas",
   recepcion: "Recepción que gestiona la agenda",
   catalogos: "Catálogos propios de obras sociales y prácticas",

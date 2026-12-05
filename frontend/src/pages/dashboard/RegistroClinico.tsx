@@ -27,6 +27,7 @@ import {
   Link2,
   Users,
   FileCheck2,
+  FolderHeart,
   Share2,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -1381,6 +1382,13 @@ function BuscarPaciente({
             <Button variant="outline" asChild>
               <Link to={`/dashboard/certificados?dni=${encodeURIComponent(paciente.dni)}`}>
                 <FileCheck2 /> Crear certificado
+              </Link>
+            </Button>
+          )}
+          {tieneFeature(user?.plan, "estudios") && (
+            <Button variant="outline" asChild>
+              <Link to={`/dashboard/estudios?dni=${encodeURIComponent(paciente.dni)}`}>
+                <FolderHeart /> Estudios
               </Link>
             </Button>
           )}

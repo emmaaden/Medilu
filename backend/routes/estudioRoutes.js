@@ -1,6 +1,7 @@
 // Mis estudios (Fase I). Se monta en /estudios.
 // - El paciente sube/gestiona/comparte sus estudios.
 // - El profesional consulta su bandeja "Compartidos conmigo".
+// - Fase AG: el profesional carga estudios a pacientes de su clínica (/paciente).
 // - La descarga la puede pedir el dueño o el profesional destinatario (RLS decide).
 
 const express = require('express');
@@ -8,6 +9,11 @@ const router = express.Router();
 const multer = require('multer');
 const estudioController = require('../controllers/estudioController');
 const { requireAuth, requireRole } = require('../middleware/auth');
+const { requireFeature, soloLectura } = require('../middleware/plan');
+
+// Fase AG: cargar/borrar estudios de pacientes depende del plan y de que la
+// suscripción no esté vencida (/estudios no está bajo el soloLectura global de index.js).
+const cargarEstudios = [requireRole('profesional'), soloLectura, requireFeature('estudios')];
 
 // Subida en memoria; hasta 10 MB; imágenes (PNG/JPG) o PDF.
 const upload = multer({
@@ -25,6 +31,11 @@ const upload = multer({
 
 // Bandeja del profesional.
 router.get('/compartidos-conmigo', requireRole('profesional'), estudioController.compartidosConmigo);
+
+// Estudios de un paciente de la clínica (profesional). ?dni=...
+router.get('/paciente', requireRole('profesional'), estudioController.listarDePaciente);
+router.post('/paciente', cargarEstudios, upload.single('archivo'), estudioController.subirAPaciente);
+router.delete('/paciente/:id', cargarEstudios, estudioController.eliminarDePaciente);
 
 // Buscador de profesionales para compartir (paciente).
 router.get('/profesionales/buscar', requireRole('paciente'), estudioController.buscarProfesionales);
