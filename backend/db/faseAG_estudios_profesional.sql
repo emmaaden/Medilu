@@ -22,7 +22,7 @@
 --     clínica, y ve / edita / borra los que cargó la clínica.
 --   * Lo compartido (estudio_compartido) no cambia.
 --
--- Aplicada en DEV-Medilu el 2026-12-05. Falta aplicarla en producción.
+-- Aplicada en DEV-Medilu y en producción el 2026-12-05.
 --
 -- Idempotente. Reversión al final (comentada).
 -- =============================================================================

@@ -20,6 +20,8 @@
 -- Sigue sin políticas (solo service_role, Fase AB).
 --
 -- Orden de despliegue: aplicar ANTES del backend nuevo (el backend filtra por `para`).
+-- Aplicada en DEV-Medilu y en producción el 2026-12-05.
+--
 -- Idempotente. Reversión al final (comentada).
 -- =============================================================================
 
