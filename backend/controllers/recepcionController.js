@@ -12,6 +12,7 @@ const { supabase } = require('../config/supabaseClient');
 const { generarTokenGestion } = require('../utils/turnoToken');
 const { sendMail } = require('../utils/mailer');
 const { mailTurno } = require('../utils/mailTurno');
+const { notificarTurnoPaciente } = require('../utils/notificaciones');
 const { validarHorarioTurno, estaLibre, esSolapeTurno } = require('../utils/disponibilidad');
 const { profesionalIdsDeClinica, profesionalEnClinica } = require('../utils/membresias');
 
@@ -298,6 +299,9 @@ exports.crearTurno = async (req, res) => {
         }
         if (insErr) throw insErr;
 
+        // Fase AH: aviso en la campana del paciente (si el turno es de una ficha).
+        notificarTurnoPaciente({ ...turnoRow, id: creado.id }, 'turno_confirmado');
+
         // 5. Email de confirmación (best-effort).
         enviarEmailTurno({
             req, tipo: 'confirmacion', email, nombre,
@@ -347,6 +351,8 @@ exports.cancelarTurno = async (req, res) => {
             .eq('id', id)
             .eq('clinica_id', clinicaId);
         if (error) throw error;
+
+        notificarTurnoPaciente(turno, 'turno_cancelado_clinica');
 
         enviarEmailTurno({
             req, tipo: 'cancelacion', email: turno.paciente_email, nombre: turno.paciente_nombre,
@@ -399,6 +405,8 @@ exports.reprogramarTurno = async (req, res) => {
             return res.status(409).json({ error: 'Ese horario no está disponible (ocupado o bloqueado).' });
         }
         if (error) throw error;
+
+        notificarTurnoPaciente({ ...turno, inicio: start.dateTime }, 'turno_reprogramado');
 
         enviarEmailTurno({
             req, tipo: 'reprogramacion', email: turno.paciente_email, nombre: turno.paciente_nombre,

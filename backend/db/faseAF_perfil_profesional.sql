@@ -17,6 +17,8 @@
 -- su propia fila, pero desde faseP_endurecer_rls.sql el UPDATE es POR COLUMNA, así que
 -- hay que sumar estas dos al GRANT (sin él, PostgREST responde "permission denied").
 --
+-- Aplicada en DEV-Medilu y en producción el 2026-12-04.
+--
 -- ROLLBACK:
 --   ALTER TABLE profesional DROP COLUMN IF EXISTS perfil_publico;
 --   ALTER TABLE profesional DROP COLUMN IF EXISTS foto_actualizada;

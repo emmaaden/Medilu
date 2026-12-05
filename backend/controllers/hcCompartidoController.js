@@ -13,6 +13,7 @@ const { registrarAcceso, nombreActor } = require('../utils/bitacora');
 const { nombreClinica } = require('../utils/cuentaPaciente');
 const { SECCIONES, contarSecciones, armarSnapshot } = require('../utils/hcCompartir');
 const { entregarSolicitud } = require('../utils/hcSolicitudes');
+const { notificarPaciente } = require('../utils/notificaciones');
 
 const ERR_SESION = { error: 'Tu sesión expiró. Iniciá sesión de nuevo.' };
 
@@ -147,6 +148,16 @@ exports.compartir = async (req, res) => {
             idPaciente: ficha.paciente.id,
             paciente: { nombre: [ficha.persona.nombre, ficha.persona.apellido].filter(Boolean).join(' '), dni: ficha.persona.dni },
             detalle: { tipo, secciones, registros: (snapshot.registros || []).length, desde, hasta },
+        });
+
+        notificarPaciente({
+            idPaciente: ficha.paciente.id,
+            clinicaId,
+            tipo: 'hc_compartida',
+            titulo: 'Te compartieron tu historia clínica',
+            cuerpo: `${profesional || clinica || 'Tu profesional'} te compartió ${completa ? 'una copia de tu historia clínica' : 'un resumen de tu historia clínica'}.`,
+            url: '/mi-historia',
+            datos: { idCompartido: data.id },
         });
 
         return res.status(201).json({ compartido: serializarCompartido(data) });

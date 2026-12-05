@@ -14,6 +14,8 @@ import {
   Search,
   UserPlus,
   X,
+  Stethoscope,
+  Eye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -40,6 +42,16 @@ import { Container, PageHero } from "@/components/site/Section"
 import { api, ApiError } from "@/lib/api"
 import { useUser } from "@/hooks/useUser"
 import { SkeletonLista, SkeletonTarjetas, PageSkeleton } from "@/components/site/Skeletons"
+import { VistaPreviaEstudio, descargarEstudio } from "@/components/VistaPreviaEstudio"
+import {
+  CATEGORIAS,
+  CATEGORIA_LABEL,
+  MAX_BYTES_ESTUDIO as MAX_BYTES,
+  formatSize,
+  textoCargadoPor,
+  type CargadoPor,
+  type CategoriaId,
+} from "@/lib/estudios"
 
 type Compartido = {
   idProfesional: number
@@ -58,6 +70,8 @@ type Estudio = {
   esImagen: boolean
   pacienteNombre: string | null
   subidoEn: string
+  /** Fase AG: si lo cargó un profesional (null = lo subió el paciente). */
+  cargadoPor: CargadoPor | null
   compartidos: Compartido[]
 }
 
@@ -67,20 +81,6 @@ type ProfesionalBusqueda = {
   matricula: string | null
   especialidades: string[]
 }
-
-type CategoriaId = "laboratorio" | "imagen" | "informe" | "receta" | "otro"
-
-const CATEGORIAS: { id: CategoriaId; label: string }[] = [
-  { id: "laboratorio", label: "Laboratorio" },
-  { id: "imagen", label: "Imagen / Radiografía" },
-  { id: "informe", label: "Informe" },
-  { id: "receta", label: "Receta" },
-  { id: "otro", label: "Otro" },
-]
-
-const CATEGORIA_LABEL: Record<CategoriaId, string> = Object.fromEntries(
-  CATEGORIAS.map((c) => [c.id, c.label])
-) as Record<CategoriaId, string>
 
 function formatFecha(iso: string) {
   try {
@@ -94,15 +94,6 @@ function formatFecha(iso: string) {
   }
 }
 
-function formatSize(bytes: number | null) {
-  if (!bytes) return ""
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-const MAX_BYTES = 10 * 1024 * 1024
-
 export default function MisEstudios() {
   const { user, loading: loadingUser } = useUser()
   const [estudios, setEstudios] = useState<Estudio[] | null>(null)
@@ -110,6 +101,7 @@ export default function MisEstudios() {
   const [subirOpen, setSubirOpen] = useState(false)
   const [compartirId, setCompartirId] = useState<number | null>(null)
   const [eliminar, setEliminar] = useState<Estudio | null>(null)
+  const [previa, setPrevia] = useState<Estudio | null>(null)
 
   // El estudio del diálogo de compartir se deriva de la lista (por id) para que
   // sus "compartidos" se refresquen al recargar tras compartir/revocar.
@@ -138,10 +130,9 @@ export default function MisEstudios() {
   async function descargar(e: Estudio) {
     setDescargando(e.id)
     try {
-      const { url } = await api.get<{ url: string }>(`/estudios/${e.id}/descargar`)
-      window.open(url, "_blank", "noopener,noreferrer")
+      await descargarEstudio(e.id)
     } catch {
-      toast.error("No se pudo abrir el estudio.")
+      toast.error("No se pudo descargar el estudio.")
     } finally {
       setDescargando(null)
     }
@@ -171,7 +162,7 @@ export default function MisEstudios() {
       <PageHero
         eyebrow="Mi cuenta"
         title="Mis estudios"
-        description="Guardá tus estudios (laboratorios, imágenes, informes) y compartilos con los profesionales que quieras. Solo vos decidís quién los ve."
+        description="Guardá tus estudios (laboratorios, imágenes, informes) y compartilos con los profesionales que quieras. Acá también aparecen los que te cargan tus profesionales."
       />
 
       <Container className="py-12">
@@ -194,7 +185,7 @@ export default function MisEstudios() {
               <CardContent className="p-8 text-center">
                 <FolderHeart className="mx-auto mb-3 size-8 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">
-                  Todavía no subiste ningún estudio.
+                  Todavía no tenés estudios. Subí uno o esperá a que tu profesional te los cargue.
                 </p>
                 <Button className="mt-4" onClick={() => setSubirOpen(true)}>
                   <Upload /> Subir mi primer estudio
@@ -227,6 +218,17 @@ export default function MisEstudios() {
                             : formatFecha(e.subidoEn)}
                           {e.archivoSize ? ` · ${formatSize(e.archivoSize)}` : ""}
                         </p>
+                        {e.cargadoPor && (
+                          <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Stethoscope className="size-3.5 shrink-0" />
+                            <span className="truncate">
+                              Cargado por {textoCargadoPor(e.cargadoPor)}
+                            </span>
+                          </p>
+                        )}
+                        {e.descripcion && e.cargadoPor && (
+                          <p className="mt-1 text-xs text-muted-foreground">{e.descripcion}</p>
+                        )}
                         {e.compartidos.length > 0 && (
                           <p className="mt-1 truncate text-xs text-muted-foreground">
                             Compartido con{" "}
@@ -237,6 +239,9 @@ export default function MisEstudios() {
                         )}
                       </div>
                       <div className="flex w-full items-center justify-end gap-1.5 sm:w-auto">
+                        <Button variant="outline" size="sm" onClick={() => setPrevia(e)}>
+                          <Eye /> Ver
+                        </Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -260,15 +265,18 @@ export default function MisEstudios() {
                             <Download />
                           )}
                         </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label="Eliminar"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => setEliminar(e)}
-                        >
-                          <Trash2 />
-                        </Button>
+                        {/* Lo que cargó un profesional lo gestiona la clínica (Fase AG). */}
+                        {!e.cargadoPor && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label="Eliminar"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setEliminar(e)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                       </div>
                     </CardContent>
                   </Card>
@@ -284,6 +292,8 @@ export default function MisEstudios() {
         onOpenChange={setSubirOpen}
         onSubido={cargar}
       />
+
+      <VistaPreviaEstudio estudio={previa} onOpenChange={(o) => !o && setPrevia(null)} />
 
       <CompartirDialog
         estudio={compartir}

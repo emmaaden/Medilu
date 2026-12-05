@@ -13,7 +13,7 @@
 // rompen la operación principal.
 
 const { supabase } = require('../config/supabaseClient');
-const { notificar } = require('./notificaciones');
+const { notificar, notificarPaciente } = require('./notificaciones');
 const { isMailerConfigured, sendMail } = require('./mailer');
 const { enviarAlPaciente, nombreClinica } = require('./cuentaPaciente');
 const { layoutMail, parrafo, boton, nota, esc } = require('./emailLayout');
@@ -251,6 +251,16 @@ async function entregarSolicitud({ db, solicitud, actor = null, notaTexto = null
     }
 
     avisarPaciente({ email: pac.persona.email, nombre: pac.persona.nombre, clinica, automatica: !actor });
+    // Fase AH: también en la campana del paciente.
+    notificarPaciente({
+        idPaciente: solicitud.id_paciente,
+        clinicaId: solicitud.clinica_id,
+        tipo: 'hc_compartida',
+        titulo: 'Tu copia de la historia clínica está lista',
+        cuerpo: `${clinica || 'La clínica'} te entregó la copia de tu historia clínica que pediste.`,
+        url: '/mi-historia',
+        datos: { idCompartido: compartido.id },
+    });
     return { compartido, paciente: { nombre: nombreDe(pac.persona), dni: pac.persona.dni } };
 }
 

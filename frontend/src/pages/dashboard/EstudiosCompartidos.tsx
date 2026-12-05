@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import {
   Loader2,
@@ -7,15 +8,18 @@ import {
   Image as ImageIcon,
   FileText,
   User,
+  Eye,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Container } from "@/components/site/Section"
 import { api } from "@/lib/api"
 import { SkeletonTarjetas } from "@/components/site/Skeletons"
-
-type CategoriaId = "laboratorio" | "imagen" | "informe" | "receta" | "otro"
+import { EstudiosPaciente } from "@/components/dashboard/EstudiosPaciente"
+import { VistaPreviaEstudio, descargarEstudio } from "@/components/VistaPreviaEstudio"
+import { CATEGORIA_LABEL, formatSize, type CategoriaId } from "@/lib/estudios"
 
 type EstudioCompartido = {
   id: number
@@ -31,14 +35,6 @@ type EstudioCompartido = {
   compartidoEn: string | null
 }
 
-const CATEGORIA_LABEL: Record<CategoriaId, string> = {
-  laboratorio: "Laboratorio",
-  imagen: "Imagen / Radiografía",
-  informe: "Informe",
-  receta: "Receta",
-  otro: "Otro",
-}
-
 function formatFecha(iso: string | null) {
   if (!iso) return ""
   try {
@@ -52,16 +48,54 @@ function formatFecha(iso: string | null) {
   }
 }
 
-function formatSize(bytes: number | null) {
-  if (!bytes) return ""
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+type Pestana = "pacientes" | "compartidos"
+
+/**
+ * Estudios del panel del profesional:
+ * - Pacientes (Fase AG): cargarle estudios a un paciente de la clínica.
+ * - Compartidos conmigo (Fase I): los que los pacientes eligieron compartir.
+ * La pestaña vive en la URL (?tab=) y el paciente elegido en ?dni=.
+ */
+export default function Estudios() {
+  const [params, setParams] = useSearchParams()
+  const tab: Pestana = params.get("tab") === "compartidos" ? "compartidos" : "pacientes"
+
+  function cambiarTab(v: string) {
+    const p = new URLSearchParams(params)
+    if (v === "compartidos") p.set("tab", "compartidos")
+    else p.delete("tab")
+    setParams(p, { replace: true })
+  }
+
+  return (
+    <Container className="py-8 sm:py-12">
+      <div className="mb-8">
+        <h1 className="text-2xl font-semibold sm:text-3xl">Estudios</h1>
+        <p className="mt-1 text-muted-foreground">
+          Cargale estudios a tus pacientes y mirá los que te compartieron.
+        </p>
+      </div>
+
+      <Tabs value={tab} onValueChange={cambiarTab}>
+        <TabsList>
+          <TabsTrigger value="pacientes">Pacientes</TabsTrigger>
+          <TabsTrigger value="compartidos">Compartidos conmigo</TabsTrigger>
+        </TabsList>
+        <TabsContent value="pacientes" className="mt-6">
+          <EstudiosPaciente />
+        </TabsContent>
+        <TabsContent value="compartidos" className="mt-6">
+          <CompartidosConmigo />
+        </TabsContent>
+      </Tabs>
+    </Container>
+  )
 }
 
-export default function EstudiosCompartidos() {
+function CompartidosConmigo() {
   const [estudios, setEstudios] = useState<EstudioCompartido[] | null>(null)
   const [descargando, setDescargando] = useState<number | null>(null)
+  const [previa, setPrevia] = useState<EstudioCompartido | null>(null)
 
   useEffect(() => {
     api
@@ -87,23 +121,19 @@ export default function EstudiosCompartidos() {
   async function descargar(e: EstudioCompartido) {
     setDescargando(e.id)
     try {
-      const { url } = await api.get<{ url: string }>(`/estudios/${e.id}/descargar`)
-      window.open(url, "_blank", "noopener,noreferrer")
+      await descargarEstudio(e.id)
     } catch {
-      toast.error("No se pudo abrir el estudio.")
+      toast.error("No se pudo descargar el estudio.")
     } finally {
       setDescargando(null)
     }
   }
 
   return (
-    <Container className="py-8 sm:py-12">
-      <div className="mb-8">
-        <h1 className="text-2xl font-semibold sm:text-3xl">Compartidos conmigo</h1>
-        <p className="mt-1 text-muted-foreground">
-          Estudios que tus pacientes eligieron compartir con vos.
-        </p>
-      </div>
+    <>
+      <p className="mb-4 text-sm text-muted-foreground">
+        Estudios que tus pacientes eligieron compartir con vos.
+      </p>
 
       {estudios === null ? (
         <SkeletonTarjetas />
@@ -161,17 +191,24 @@ export default function EstudiosCompartidos() {
                             </p>
                           )}
                         </div>
-                        <Button
-                          onClick={() => descargar(e)}
-                          disabled={descargando === e.id}
-                        >
-                          {descargando === e.id ? (
-                            <Loader2 className="animate-spin" />
-                          ) : (
-                            <Download />
-                          )}
-                          Ver
-                        </Button>
+                        <div className="flex items-center gap-1.5">
+                          <Button onClick={() => setPrevia(e)}>
+                            <Eye /> Ver
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            aria-label={`Descargar ${e.titulo}`}
+                            onClick={() => descargar(e)}
+                            disabled={descargando === e.id}
+                          >
+                            {descargando === e.id ? (
+                              <Loader2 className="animate-spin" />
+                            ) : (
+                              <Download />
+                            )}
+                          </Button>
+                        </div>
                       </CardContent>
                     </Card>
                   </li>
@@ -181,6 +218,8 @@ export default function EstudiosCompartidos() {
           ))}
         </div>
       )}
-    </Container>
+
+      <VistaPreviaEstudio estudio={previa} onOpenChange={(o) => !o && setPrevia(null)} />
+    </>
   )
 }

@@ -112,7 +112,7 @@ const LINKS: NavItem[] = [
   },
   {
     to: "/dashboard/estudios",
-    label: "Compartidos",
+    label: "Estudios",
     icon: FolderHeart,
     end: false,
   },

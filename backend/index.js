@@ -85,7 +85,8 @@ app.use(helmet({ contentSecurityPolicy: false }));
 // se publican páginas .html legacy, por lo que no hace falta una política más laxa.
 // Las fuentes son locales (@fontsource): ningún recurso de terceros carga en el navegador.
 // Supabase se agrega a connect-src/img-src para el flujo de auth (reset de contraseña)
-// y para las URLs públicas de avatares.
+// y para las URLs públicas de avatares, y a frame-src para la vista previa de los
+// estudios (Fase AI: PDF por URL firmada del bucket privado, dentro de un iframe).
 const SUPABASE_ORIGIN = (() => {
     try { return new URL(process.env.SUPABASE_URL).origin; } catch { return ''; }
 })();
@@ -101,6 +102,7 @@ const CSP_STRICT = [
     "font-src 'self' data:",
     `img-src 'self' data: blob: ${SUPABASE_ORIGIN}`.trim(),
     `connect-src 'self' ${SUPABASE_ORIGIN}`.trim(),
+    `frame-src 'self' ${SUPABASE_ORIGIN}`.trim(),
     "worker-src 'self' blob:",
 ].join('; ');
 

@@ -2,6 +2,11 @@
 // - El PACIENTE sube sus estudios (labos, imágenes, informes), es el dueño.
 // - Comparte cada estudio con PROFESIONALES puntuales de la plataforma (cross-clínica).
 // - El PROFESIONAL destinatario los ve en su bandeja "Compartidos conmigo".
+// - Fase AG: un PROFESIONAL también puede cargarle un estudio a un paciente de su
+//   clínica (clinica_id / id_profesional en la fila). El paciente lo ve en "Mis
+//   estudios" y lo puede compartir, pero lo editan y borran solo en la clínica.
+// - Fase AI: compartirlo con el paciente es opcional (compartido_paciente) y la
+//   clínica lo puede compartir o dejar de compartir después.
 //
 // Storage: bucket PRIVADO 'estudios'. Los objetos se suben/bajan por el backend con
 // service_role y se entregan como URLs firmadas de corta duración. La tabla `estudio`
@@ -18,6 +23,7 @@ const { supabase } = require('../config/supabaseClient');       // service_role 
 const { getUserSupabase } = require('../middleware/userSupabase'); // por-JWT (RLS de las tablas)
 const { misPacienteIds } = require('../utils/fichasPaciente');
 const { errorDb } = require('../utils/errores');
+const { notificarPaciente } = require('../utils/notificaciones');
 
 const BUCKET = 'estudios';
 const SIGNED_TTL = 120; // segundos de validez de la URL firmada
@@ -59,6 +65,17 @@ async function resolverProfesional(idProfesional) {
     };
 }
 
+// Columnas que se muestran (nunca archivo_path).
+const COLS_VISTA =
+    'id, id_paciente, titulo, descripcion, categoria, fecha_estudio, archivo_mime, archivo_nombre, archivo_size, ' +
+    'paciente_nombre, subido_en, clinica_id, profesional_nombre, clinica_nombre, compartido_paciente';
+
+// Quién cargó el estudio: null si lo subió el paciente (Fase AG).
+function cargadoPor(e) {
+    if (!e.clinica_id) return null;
+    return { profesionalNombre: e.profesional_nombre || null, clinicaNombre: e.clinica_nombre || null };
+}
+
 // Mapea una fila de estudio a la vista pública (sin el path interno del storage).
 function vistaEstudio(e) {
     return {
@@ -72,6 +89,7 @@ function vistaEstudio(e) {
         esImagen: (e.archivo_mime || '').startsWith('image/'),
         pacienteNombre: e.paciente_nombre,
         subidoEn: e.subido_en,
+        cargadoPor: cargadoPor(e),
         compartidos: (e.estudio_compartido || []).map((c) => ({
             idProfesional: c.id_profesional,
             profesionalNombre: c.profesional_nombre,
@@ -88,10 +106,7 @@ exports.listar = async (req, res) => {
 
         const { data, error } = await db
             .from('estudio')
-            .select(
-                'id, titulo, descripcion, categoria, fecha_estudio, archivo_mime, archivo_nombre, archivo_size, paciente_nombre, subido_en, ' +
-                'estudio_compartido ( id_profesional, profesional_nombre, compartido_en )'
-            )
+            .select(`${COLS_VISTA}, estudio_compartido ( id_profesional, profesional_nombre, compartido_en )`)
             // Fase O: los de todas sus fichas, y solo los propios (la RLS también deja ver
             // los compartidos con la cuenta si además es profesional).
             .in('id_paciente', await misPacienteIds(req.session.user))
@@ -176,6 +191,9 @@ function pathPropio(fila) {
     return p.startsWith(`${fila.id_paciente}/`) ? p : null;
 }
 
+// Fase AG: lo que cargó la clínica lo gestiona la clínica.
+const ERROR_DE_CLINICA = 'Este estudio lo cargó tu profesional: para cambiarlo o quitarlo, pedíselo a la clínica.';
+
 // PUT /estudios/:id — el paciente edita los metadatos de un estudio propio.
 exports.actualizar = async (req, res) => {
     try {
@@ -192,7 +210,10 @@ exports.actualizar = async (req, res) => {
         if (/^\d{4}-\d{2}-\d{2}$/.test(req.body.fechaEstudio || '')) patch.fecha_estudio = req.body.fechaEstudio;
         if (Object.keys(patch).length === 0) return res.status(400).json({ error: 'Nada para actualizar.' });
 
-        // La RLS de UPDATE solo deja al paciente dueño.
+        const { data: fila } = await db.from('estudio').select('id, clinica_id').eq('id', id).maybeSingle();
+        if (fila && fila.clinica_id) return res.status(403).json({ error: ERROR_DE_CLINICA });
+
+        // La RLS de UPDATE solo deja al paciente dueño (y solo los que subió él).
         const { data, error } = await db.from('estudio').update(patch).eq('id', id).select('id');
         if (error) return errorDb(res, error);
         if (!data || data.length === 0) return res.status(404).json({ error: 'Estudio no encontrado.' });
@@ -215,7 +236,8 @@ exports.eliminar = async (req, res) => {
 
         // Tomar el path (visible si es dueño; también si es un pro con acceso, pero el
         // DELETE de abajo lo gatea a dueño vía RLS).
-        const { data: fila } = await db.from('estudio').select('id, archivo_path, id_paciente').eq('id', id).maybeSingle();
+        const { data: fila } = await db.from('estudio').select('id, archivo_path, id_paciente, clinica_id').eq('id', id).maybeSingle();
+        if (fila && fila.clinica_id) return res.status(403).json({ error: ERROR_DE_CLINICA });
 
         const { data: borradas, error } = await db.from('estudio').delete().eq('id', id).select('id, archivo_path, id_paciente');
         if (error) return errorDb(res, error);
@@ -396,7 +418,7 @@ exports.descargar = async (req, res) => {
         // o un profesional al que se lo compartieron.
         const { data: est, error } = await db
             .from('estudio')
-            .select('id, archivo_path, id_paciente')
+            .select('id, archivo_path, id_paciente, archivo_nombre')
             .eq('id', id)
             .maybeSingle();
         if (error) return errorDb(res, error);
@@ -404,9 +426,12 @@ exports.descargar = async (req, res) => {
         const path = pathPropio(est);
         if (!path) return res.status(404).json({ error: 'Estudio no encontrado.' });
 
+        // ?descargar=1 -> el navegador lo baja (Content-Disposition: attachment).
+        // Sin el parámetro se sirve inline: lo usa la vista previa.
+        const opciones = req.query.descargar ? { download: est.archivo_nombre || true } : undefined;
         const { data: signed, error: signErr } = await supabase.storage
             .from(BUCKET)
-            .createSignedUrl(path, SIGNED_TTL);
+            .createSignedUrl(path, SIGNED_TTL, opciones);
         if (signErr || !signed) return res.status(500).json({ error: 'No se pudo generar el enlace.' });
 
         return res.json({ url: signed.signedUrl });
@@ -415,3 +440,277 @@ exports.descargar = async (req, res) => {
         return res.status(500).json({ error: 'Error al descargar el estudio' });
     }
 };
+
+// ===========================================================================
+// Fase AG: el profesional carga estudios a un paciente de su clínica.
+// ===========================================================================
+
+// Paciente de la clínica activa por DNI (la RLS por-JWT de persona lo acota).
+async function resolverPacientePorDni(db, dni) {
+    const { data, error } = await db
+        .from('persona')
+        .select('id, nombre, apellido, dni, paciente ( id )')
+        .eq('dni', String(dni).trim())
+        .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const pac = Array.isArray(data.paciente) ? data.paciente[0] : data.paciente;
+    if (!pac?.id) return null;
+    return {
+        idPaciente: pac.id,
+        nombre: [data.nombre, data.apellido].filter(Boolean).join(' '),
+        dni: data.dni,
+    };
+}
+
+// Aviso al paciente de que tiene un estudio nuevo (Fase AH).
+function avisarEstudio({ idPaciente, clinicaId, profesionalNombre, titulo, idEstudio }) {
+    notificarPaciente({
+        idPaciente,
+        clinicaId,
+        tipo: 'estudio_nuevo',
+        titulo: 'Tenés un estudio nuevo',
+        cuerpo: `${profesionalNombre || 'Tu profesional'} cargó "${String(titulo || 'un estudio').slice(0, 120)}" en tus estudios.`,
+        url: '/mis-estudios',
+        datos: { idEstudio },
+    });
+}
+
+// Vista para el profesional: además dice si lo cargó la clínica o se lo compartieron.
+function vistaParaProfesional(e, clinicaId) {
+    const v = vistaEstudio(e);
+    delete v.compartidos;
+    return {
+        ...v,
+        deMiClinica: !!e.clinica_id && e.clinica_id === clinicaId,
+        compartidoPaciente: !e.clinica_id || e.compartido_paciente !== false,
+    };
+}
+
+// GET /estudios/paciente?dni=... — estudios de un paciente de la clínica: los que
+// cargó la clínica y los que el paciente compartió con el profesional (la RLS decide).
+exports.listarDePaciente = async (req, res) => {
+    try {
+        const db = await getUserSupabase(req);
+        if (!db) return res.status(401).json({ error: 'Tu sesión expiró. Iniciá sesión de nuevo.' });
+
+        const { dni } = req.query;
+        if (!dni) return res.status(400).json({ error: 'Indicá el DNI del paciente.' });
+
+        const paciente = await resolverPacientePorDni(db, dni);
+        if (!paciente) return res.json({ paciente: null, estudios: [] });
+
+        const { data, error } = await db
+            .from('estudio')
+            .select(COLS_VISTA)
+            .eq('id_paciente', paciente.idPaciente)
+            .order('subido_en', { ascending: false });
+        if (error) return errorDb(res, error);
+
+        const clinicaId = req.session.user.clinicaId;
+        return res.json({
+            paciente: { nombre: paciente.nombre, dni: paciente.dni },
+            estudios: (data || []).map((e) => vistaParaProfesional(e, clinicaId)),
+        });
+    } catch (err) {
+        console.error('Error listando estudios del paciente:', err);
+        return res.status(500).json({ error: 'Error al obtener los estudios del paciente' });
+    }
+};
+
+// POST /estudios/paciente — el profesional carga un estudio a un paciente de su
+// clínica (multipart: dni, archivo, titulo, categoria?, fechaEstudio?, descripcion?).
+exports.subirAPaciente = async (req, res) => {
+    try {
+        const clinicaId = req.session.user.clinicaId;
+        if (!clinicaId) return res.status(400).json({ error: 'No tenés una clínica activa.' });
+
+        const db = await getUserSupabase(req);
+        if (!db) return res.status(401).json({ error: 'Tu sesión expiró. Iniciá sesión de nuevo.' });
+
+        const file = req.file;
+        if (!req.body.dni) return res.status(400).json({ error: 'Indicá el DNI del paciente.' });
+        if (!file) return res.status(400).json({ error: 'Adjuntá el archivo del estudio.' });
+
+        const ext = extDeMime(file.mimetype);
+        if (!['png', 'jpg', 'pdf'].includes(ext)) {
+            return res.status(400).json({ error: 'El archivo debe ser una imagen (PNG/JPG) o un PDF.' });
+        }
+
+        const titulo = String(req.body.titulo || '').trim();
+        if (!titulo) return res.status(400).json({ error: 'Poné un título al estudio.' });
+
+        let categoria = String(req.body.categoria || 'otro').trim();
+        if (!CATEGORIAS.includes(categoria)) categoria = 'otro';
+        const descripcion = req.body.descripcion ? String(req.body.descripcion).slice(0, 4000) : null;
+        const fechaEstudio = /^\d{4}-\d{2}-\d{2}$/.test(req.body.fechaEstudio || '') ? req.body.fechaEstudio : null;
+        // Fase AI: multipart manda texto; sin el campo se comparte (como en la Fase AG).
+        const compartirPaciente = !['false', '0', 'no'].includes(String(req.body.compartirPaciente ?? 'true').toLowerCase());
+
+        const paciente = await resolverPacientePorDni(db, req.body.dni);
+        if (!paciente) return res.status(404).json({ error: 'No se encontró un paciente con ese DNI en tu clínica.' });
+
+        const prof = await resolverProfesional(req.session.user.idRole);
+        if (!prof) return res.status(400).json({ error: 'No se encontró tu perfil profesional.' });
+
+        const { data: cli } = await db.from('clinica').select('nombre').eq('id', clinicaId).maybeSingle();
+
+        // Misma carpeta que los que sube el paciente: `<id_paciente>/...` (pathPropio).
+        const path = `${paciente.idPaciente}/${crypto.randomUUID()}.${ext}`;
+        const { error: upErr } = await supabase.storage
+            .from(BUCKET)
+            .upload(path, file.buffer, { contentType: file.mimetype, upsert: false });
+        if (upErr) throw upErr;
+
+        // La RLS de INSERT exige: profesional/admin de la clínica activa, su propio id
+        // y un paciente con ficha en esa clínica.
+        const { data: row, error: insErr } = await db
+            .from('estudio')
+            .insert({
+                id_paciente: paciente.idPaciente,
+                titulo: titulo.slice(0, 200),
+                descripcion,
+                categoria,
+                fecha_estudio: fechaEstudio,
+                archivo_path: path,
+                archivo_mime: file.mimetype,
+                archivo_nombre: (file.originalname || '').slice(0, 200) || null,
+                archivo_size: file.size,
+                paciente_nombre: paciente.nombre,
+                clinica_id: clinicaId,
+                id_profesional: prof.id,
+                profesional_nombre: prof.nombre,
+                clinica_nombre: cli?.nombre || null,
+                compartido_paciente: compartirPaciente,
+            })
+            .select('id')
+            .single();
+        if (insErr) {
+            await supabase.storage.from(BUCKET).remove([path]).catch(() => {});
+            if (insErr.code === '42501') {
+                return res.status(403).json({ error: 'No tenés permiso para cargar estudios a este paciente.' });
+            }
+            throw insErr;
+        }
+
+        if (compartirPaciente) {
+            avisarEstudio({ idPaciente: paciente.idPaciente, clinicaId, profesionalNombre: prof.nombre, titulo, idEstudio: row.id });
+        }
+
+        return res.status(201).json({
+            message: compartirPaciente
+                ? `Estudio cargado y compartido con ${paciente.nombre}.`
+                : 'Estudio cargado. Solo lo ve la clínica.',
+            id: row.id,
+        });
+    } catch (err) {
+        console.error('Error cargando estudio al paciente:', err);
+        return res.status(500).json({ error: 'Error al cargar el estudio' });
+    }
+};
+
+// DELETE /estudios/paciente/:id — el profesional borra un estudio que cargó la clínica.
+exports.eliminarDePaciente = async (req, res) => {
+    try {
+        const clinicaId = req.session.user.clinicaId;
+        if (!clinicaId) return res.status(400).json({ error: 'No tenés una clínica activa.' });
+
+        const db = await getUserSupabase(req);
+        if (!db) return res.status(401).json({ error: 'Tu sesión expiró. Iniciá sesión de nuevo.' });
+
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id)) return res.status(400).json({ error: 'Estudio inválido.' });
+
+        // Solo los de la clínica: los que subió el paciente (y compartió) no se tocan.
+        const { data: borradas, error } = await db
+            .from('estudio')
+            .delete()
+            .eq('id', id)
+            .eq('clinica_id', clinicaId)
+            .select('id, archivo_path, id_paciente');
+        if (error) return errorDb(res, error);
+        if (!borradas || borradas.length === 0) return res.status(404).json({ error: 'Estudio no encontrado.' });
+
+        const path = pathPropio(borradas[0]);
+        if (path) await supabase.storage.from(BUCKET).remove([path]).catch(() => {});
+
+        return res.json({ message: 'Estudio eliminado' });
+    } catch (err) {
+        console.error('Error eliminando estudio del paciente:', err);
+        return res.status(500).json({ error: 'Error al eliminar el estudio' });
+    }
+};
+
+// ===========================================================================
+// Fase AI: la clínica comparte o deja de compartir un estudio con el paciente.
+// POST   /estudios/paciente/:id/compartir -> el paciente lo ve en "Mis estudios".
+// DELETE /estudios/paciente/:id/compartir -> deja de verlo (solo la clínica).
+// ===========================================================================
+async function cambiarCompartidoPaciente(req, res, compartir) {
+    try {
+        const clinicaId = req.session.user.clinicaId;
+        if (!clinicaId) return res.status(400).json({ error: 'No tenés una clínica activa.' });
+
+        const db = await getUserSupabase(req);
+        if (!db) return res.status(401).json({ error: 'Tu sesión expiró. Iniciá sesión de nuevo.' });
+
+        const id = Number(req.params.id);
+        if (!Number.isInteger(id)) return res.status(400).json({ error: 'Estudio inválido.' });
+
+        // Estado previo, para avisar solo si de verdad pasa a compartido.
+        const { data: antes, error: errAntes } = await db
+            .from('estudio')
+            .select('id, compartido_paciente')
+            .eq('id', id)
+            .eq('clinica_id', clinicaId)
+            .maybeSingle();
+        if (errAntes) return errorDb(res, errAntes);
+        if (!antes) return res.status(404).json({ error: 'Estudio no encontrado.' });
+
+        // La RLS de UPDATE la limita a la clínica que lo cargó.
+        const { data, error } = await db
+            .from('estudio')
+            .update({ compartido_paciente: compartir })
+            .eq('id', id)
+            .eq('clinica_id', clinicaId)
+            .select('id, id_paciente, titulo, profesional_nombre');
+        if (error) return errorDb(res, error);
+        if (!data || data.length === 0) return res.status(404).json({ error: 'Estudio no encontrado.' });
+        const est = data[0];
+
+        if (compartir && !antes.compartido_paciente) {
+            avisarEstudio({
+                idPaciente: est.id_paciente,
+                clinicaId,
+                profesionalNombre: est.profesional_nombre,
+                titulo: est.titulo,
+                idEstudio: est.id,
+            });
+        }
+        if (!compartir) {
+            // Si el paciente ya no lo ve, tampoco quedan copias compartidas por él con
+            // otros profesionales ni el aviso que lo nombra. service_role, acotado al
+            // estudio que la clínica acaba de actualizar por-JWT.
+            await Promise.all([
+                supabase.from('estudio_compartido').delete().eq('id_estudio', est.id),
+                supabase
+                    .from('notificacion')
+                    .delete()
+                    .eq('para', 'paciente')
+                    .eq('tipo', 'estudio_nuevo')
+                    .eq('datos->>idEstudio', String(est.id)),
+            ]).catch((e) => console.error('Error limpiando lo compartido del estudio:', e));
+        }
+
+        return res.json({
+            message: compartir ? 'Compartido con el paciente.' : 'El paciente ya no ve este estudio.',
+            compartidoPaciente: compartir,
+        });
+    } catch (err) {
+        console.error('Error cambiando lo compartido con el paciente:', err);
+        return res.status(500).json({ error: 'No se pudo actualizar el estudio.' });
+    }
+}
+
+exports.compartirConPaciente = (req, res) => cambiarCompartidoPaciente(req, res, true);
+exports.dejarDeCompartirConPaciente = (req, res) => cambiarCompartidoPaciente(req, res, false);

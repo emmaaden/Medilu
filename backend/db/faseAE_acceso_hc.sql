@@ -32,6 +32,9 @@
 -- de abajo antes de sumar las nuevas. Antes de aplicarla en producción, verificar
 -- lo mismo allá.
 --
+-- Aplicada en producción el 2026-12-04 (las restricciones de allá coincidían: 21
+-- acciones y 3 tipos). Todas las clínicas quedaron en 'automatico'.
+--
 -- Aditivo: columna con default y tablas nuevas, no toca datos existentes.
 -- Idempotente: se puede correr más de una vez.
 -- Reversión: ver el bloque comentado al final.
