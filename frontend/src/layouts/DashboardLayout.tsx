@@ -6,6 +6,7 @@ import { PageLoader } from "@/components/site/PageLoader"
 import { MAIN_ID, SkipLink } from "@/components/site/A11y"
 import { PlanBanner } from "@/components/dashboard/PlanGate"
 import { PantallaSkeleton } from "@/components/site/Skeletons"
+import { Lu } from "@/components/lu/Lu"
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -69,6 +70,8 @@ function Guarded() {
           <Outlet />
         </Suspense>
       </main>
+      {/* Lu: asistente para encontrar cosas en el panel. */}
+      <Lu user={user} />
     </div>
   )
 }

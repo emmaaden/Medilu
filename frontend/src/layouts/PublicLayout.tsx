@@ -4,6 +4,7 @@ import { Navbar } from "@/components/site/Navbar"
 import { Footer } from "@/components/site/Footer"
 import { PageLoader } from "@/components/site/PageLoader"
 import { MAIN_ID, SkipLink } from "@/components/site/A11y"
+import { LuPublico } from "@/components/lu/Lu"
 
 function ScrollToTop() {
   const { pathname } = useLocation()
@@ -53,6 +54,8 @@ export function PublicLayout() {
         </Suspense>
       </main>
       <Footer />
+      {/* Lu: asistente para encontrar cosas en el sitio y en Mi cuenta. */}
+      <LuPublico />
     </div>
   )
 }

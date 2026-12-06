@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dialog"
 import { api, ApiError } from "@/lib/api"
 import { useAuth } from "@/contexts/AuthContext"
+import { useTabUrl } from "@/hooks/useTabUrl"
 import { SkeletonTabla } from "@/components/site/Skeletons"
 import { PerfilProfesionalContenido } from "@/components/site/PerfilProfesional"
 
@@ -66,6 +67,7 @@ const DIAS = [
 
 export default function Config() {
   const { user } = useAuth()
+  const tabUrl = useTabUrl(["perfil", "horarios"] as const, "perfil")
   const [datos, setDatos] = useState<Datos>({})
   const [esp, setEsp] = useState("")
 
@@ -113,7 +115,7 @@ export default function Config() {
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="perfil" className="mt-6">
+      <Tabs key={tabUrl} defaultValue={tabUrl} className="mt-6">
         <TabsList>
           <TabsTrigger value="perfil">Perfil</TabsTrigger>
           <TabsTrigger value="horarios">Horarios</TabsTrigger>

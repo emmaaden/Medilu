@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { useTabUrl } from "@/hooks/useTabUrl"
 import {
   CalendarClock,
   CalendarPlus,
@@ -70,6 +71,7 @@ const ESTADOS = [
 /* Página                                                                     */
 /* -------------------------------------------------------------------------- */
 export default function TurnosDashboard() {
+  const tabUrl = useTabUrl(["calendario", "turnos", "bloqueos"] as const, "calendario")
   const [q, setQ] = useState("")
   const [estado, setEstado] = useState("todos")
   const [turnos, setTurnos] = useState<Turno[]>([])
@@ -153,7 +155,7 @@ export default function TurnosDashboard() {
         </p>
       </div>
 
-      <Tabs defaultValue="calendario">
+      <Tabs key={tabUrl} defaultValue={tabUrl}>
         <TabsList className="mb-6">
           <TabsTrigger value="calendario">Calendario</TabsTrigger>
           <TabsTrigger value="turnos">Lista</TabsTrigger>
