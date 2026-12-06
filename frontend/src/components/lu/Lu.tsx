@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useUser, type CurrentUser } from "@/hooks/useUser"
 import { HELP_URL } from "@/lib/site"
+import { esNavidad } from "@/lib/temporada"
 import type { Enlace, Entrada } from "@/lib/lu/conocimiento"
 import { avisoPlan, charla, perfilesDe, responder, sugerenciasPara } from "@/lib/lu/motor"
 
@@ -239,6 +240,7 @@ export function Lu({ user }: { user: CurrentUser | null | undefined }) {
  * Avatar de Lu: la cruz de la salud con carita (propuesta «F · Cruz» del lienzo «Avatar de Lu»).
  * `invertido` es para fondos `bg-primary` (encabezado del chat, botón flotante).
  * El cuerpo siempre es claro, así que ojos y boca van en azul marino fijo en ambos temas.
+ * En Navidad lleva gorrito en lugar del puntito turquesa.
  */
 function LuAvatar({ invertido = false, className }: { invertido?: boolean; className?: string }) {
   const tinta = "#16233B"
@@ -256,8 +258,30 @@ function LuAvatar({ invertido = false, className }: { invertido?: boolean; class
       <ellipse cx="22" cy="35.5" rx="2.8" ry="1.8" fill="#FF9BB0" fillOpacity="0.85" />
       <ellipse cx="42" cy="35.5" rx="2.8" ry="1.8" fill="#FF9BB0" fillOpacity="0.85" />
       <path d="M29 35.5Q32 39.5 35 35.5Z" fill={tinta} stroke={tinta} strokeWidth="1.2" strokeLinejoin="round" />
-      <circle cx="51" cy="13" r="4" className={invertido ? "fill-turno" : "fill-turno-on-primary"} />
+      {esNavidad() ? (
+        <GorroNavideno />
+      ) : (
+        <circle cx="51" cy="13" r="4" className={invertido ? "fill-turno" : "fill-turno-on-primary"} />
+      )}
     </svg>
+  )
+}
+
+/**
+ * Gorro de Papá Noel sobre el brazo de arriba de la cruz (solo en Navidad, ver `esNavidad`).
+ * El pompón ocupa el lugar del puntito turquesa. La sombrita bajo el borde lo separa de la cruz blanca.
+ */
+function GorroNavideno() {
+  return (
+    <g transform="translate(32 20) rotate(-6)">
+      <path
+        d="M-12 -3C-12 -12 -6 -18 2 -18C9 -18 15 -15 18 -10L15 -8C13 -10 11 -11 10 -11C11 -8 12 -6 12 -3Z"
+        fill="#D7263D"
+      />
+      <rect x="-14" y="-2.8" width="28" height="8" rx="4" fill="#16233B" fillOpacity="0.18" />
+      <rect x="-14" y="-4" width="28" height="8" rx="4" fill="#FFFFFF" />
+      <circle cx="18" cy="-10" r="4.5" fill="#FFFFFF" />
+    </g>
   )
 }
 
