@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useLocation } from "react-router-dom"
-import { ArrowRight, LifeBuoy, MessageCircleQuestion, RotateCcw, SendHorizontal, X } from "lucide-react"
+import { ArrowRight, LifeBuoy, RotateCcw, SendHorizontal, X } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -109,7 +109,7 @@ export function Lu({ user }: { user: CurrentUser | null | undefined }) {
           className="fixed right-4 bottom-4 z-40 h-12 gap-2 rounded-full px-4 shadow-lg sm:right-6 sm:bottom-6"
           aria-label={open ? "Cerrar a Lu, la asistente" : "Abrir a Lu, la asistente: preguntale dónde está algo"}
         >
-          {open ? <X className="size-5" /> : <MessageCircleQuestion className="size-5" />}
+          {open ? <X className="size-5" /> : <LuAvatar invertido className="size-7" />}
           <span className="hidden sm:inline">{open ? "Cerrar" : "¿Te ayudo?"}</span>
         </Button>
       </PopoverTrigger>
@@ -235,17 +235,29 @@ export function Lu({ user }: { user: CurrentUser | null | undefined }) {
   )
 }
 
-function LuAvatar({ invertido = false }: { invertido?: boolean }) {
+/**
+ * Avatar de Lu: la cruz de la salud con carita (propuesta «F · Cruz» del lienzo «Avatar de Lu»).
+ * `invertido` es para fondos `bg-primary` (encabezado del chat, botón flotante).
+ * El cuerpo siempre es claro, así que ojos y boca van en azul marino fijo en ambos temas.
+ */
+function LuAvatar({ invertido = false, className }: { invertido?: boolean; className?: string }) {
+  const tinta = "#16233B"
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-full text-xs font-bold",
-        invertido ? "bg-primary-foreground text-primary" : "bg-primary text-primary-foreground"
-      )}
-    >
-      Lu
-    </span>
+    <svg viewBox="0 0 64 64" aria-hidden focusable="false" className={cn("size-8 shrink-0", className)}>
+      <circle cx="32" cy="32" r="32" className={invertido ? "fill-primary-foreground" : "fill-primary"} />
+      <g className={invertido ? "fill-primary/20 dark:fill-white" : "fill-white"}>
+        <rect x="20" y="8" width="24" height="48" rx="9" />
+        <rect x="8" y="20" width="48" height="24" rx="9" />
+      </g>
+      <circle cx="27" cy="30.5" r="3" fill={tinta} />
+      <circle cx="37" cy="30.5" r="3" fill={tinta} />
+      <circle cx="26" cy="29.3" r="1.15" fill="#FFFFFF" />
+      <circle cx="36" cy="29.3" r="1.15" fill="#FFFFFF" />
+      <ellipse cx="22" cy="35.5" rx="2.8" ry="1.8" fill="#FF9BB0" fillOpacity="0.85" />
+      <ellipse cx="42" cy="35.5" rx="2.8" ry="1.8" fill="#FF9BB0" fillOpacity="0.85" />
+      <path d="M29 35.5Q32 39.5 35 35.5Z" fill={tinta} stroke={tinta} strokeWidth="1.2" strokeLinejoin="round" />
+      <circle cx="51" cy="13" r="4" className={invertido ? "fill-turno" : "fill-turno-on-primary"} />
+    </svg>
   )
 }
 
