@@ -13,7 +13,7 @@
 -- profesionales: app_estudio_es_mio() también lo exige. Al dejar de compartir, el
 -- backend borra lo que el paciente había compartido de ese estudio.
 --
--- Aplicada en DEV-Medilu el 2026-12-05. Falta aplicarla en producción (después de
+-- Aplicada en DEV-Medilu y en producción el 2026-12-05 (después de
 -- faseAG y faseAH).
 --
 -- Idempotente. Reversión al final (comentada).

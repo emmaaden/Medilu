@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Navigate } from "react-router-dom"
+import { useTabUrl } from "@/hooks/useTabUrl"
 import { toast } from "sonner"
 import {
   Users,
@@ -489,7 +490,10 @@ export default function Administracion() {
   const [miembros, setMiembros] = useState<Miembro[]>([])
   const [codigos, setCodigos] = useState<Codigo[]>([])
   const [cargando, setCargando] = useState(true)
-  const [tab, setTab] = useState("clinica")
+  // La pestaña inicial puede venir en la URL (?tab=catalogos), p. ej. desde Lu.
+  const tabUrl = useTabUrl(["clinica", "equipo", "codigos", "catalogos"] as const, "clinica")
+  const [tab, setTab] = useState<string>(tabUrl)
+  useEffect(() => setTab(tabUrl), [tabUrl])
   const [accion, setAccion] = useState<number | null>(null) // membresiaId en curso
   const [generating, setGenerating] = useState(false)
   const [borrando, setBorrando] = useState<number | null>(null)
