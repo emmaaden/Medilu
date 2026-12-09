@@ -10,6 +10,7 @@ Uso:                   python build_video.py [reel] [--muestras]
 Reels (ver REELS):     medilu-video  video ilustrativo fijado (semana 1, por defecto)
                        reel-turno    «turno a las 23:14» (semana 2)
                        reel-vacaciones «te vas de vacaciones en enero» (diciembre)
+                       reel-sin-llamar «3 cosas que tu paciente hace sin llamarte» (diciembre)
 Salida:                el MP4, la portada y el guion de ese reel, en esta carpeta.
 """
 import asyncio, html, json, pathlib, re, subprocess, sys
@@ -291,8 +292,66 @@ ESCENAS_VACACIONES = [
         <p class="a rise center small" style="--d:{c[1] + 1.8}s">{DIAS_PRUEBA} días gratis · sin tarjeta · {HANDLE}</p>"""),
 ]
 
+# Diciembre · «3 cosas que tu paciente hace sin llamarte» (datos ficticios).
+ESCENAS_SIN_LLAMAR = [
+    dict(dark=True, vo=[C("Tu paciente te llama para sacar turno,"), C("para cancelarlo"), C("y para pedirte el estudio.")],
+         html=lambda c: f"""
+        <div class="a pop ring-ic" style="--d:0s"><div class="wiggle">{icon("phone")}</div></div>
+        <div class="calls">
+          <div class="a slideL pill big" style="--d:{c[0] + .3}s">{icon("phone-incoming")} «¿Tenés turno?»</div>
+          <div class="a slideL pill big" style="--d:{c[1] + .1}s">{icon("phone-incoming")} «No voy a poder ir»</div>
+          <div class="a slideL pill big" style="--d:{c[2] + .3}s">{icon("phone-incoming")} «¿Me mandás el estudio?»</div>
+        </div>"""),
+
+    dict(vo=[C("Con Medilu, hace las tres cosas solo,"), C("sin llamarte.")], html=lambda c: f"""
+        <div class="a pop big-n" style="--d:0s">3</div>
+        <h2 class="a rise center bal" style="--d:.3s">cosas que tu paciente hace sin llamarte</h2>
+        <div class="a pop okline" style="--d:{c[1]}s">{icon("phone-off")} Ni a vos ni a tu recepción</div>"""),
+
+    dict(vo=[C("Uno:"), C("saca turno desde el celular,"), C("eligiendo profesional y horario.")], html=lambda c: f"""
+        <div class="a pop num" style="--d:{c[0]}s">1</div>
+        <div class="a rise phone" style="--d:{c[1]}s">
+          <div class="ph-title">Sacá tu turno</div>
+          <div class="a rise pick-row" style="--d:{c[1] + .3}s">{icon("stethoscope")}<div><span>Profesional</span><b>Dr. Tomás Vera</b></div></div>
+          <div class="a rise days" style="--d:{c[2]}s"><span>Lun 14</span><span class="on">Mar 15</span><span>Mié 16</span></div>
+          <div class="a rise slots" style="--d:{c[2] + .2}s"><span>17:00</span><span class="pick" style="--d:{c[2] + 1.1}s">17:30</span><span>18:00</span></div>
+        </div>"""),
+
+    dict(vo=[C("Dos:"), C("si no puede ir,"), C("lo cancela desde el mail de confirmación.")], html=lambda c: f"""
+        <div class="a pop num" style="--d:{c[0]}s">2</div>
+        <div class="a rise card big-card" style="--d:{c[1]}s">
+          <div class="mail-t">{icon("mail-check")} Turno confirmado</div>
+          <div class="row-v"><span>Martes 15 · 17:30</span><b>Dr. Tomás Vera</b></div>
+          <div class="a pop btn-o" style="--d:{c[2] + .4}s">{icon("calendar-x")} Cancelar turno</div>
+        </div>
+        <p class="a rise center muted" style="--d:{c[2] + 1}s">Y el horario queda libre para otro paciente</p>"""),
+
+    dict(vo=[C("Tres:"), C("ve sus certificados y los estudios que le compartís,"), C("en su cuenta, cuando quiera.")],
+         html=lambda c: f"""
+        <div class="a pop num" style="--d:{c[0]}s">3</div>
+        <div class="a rise phone menu" style="--d:{c[1]}s">
+          {"".join(f'<div class="a rise mi" style="--d:{c[1] + .3 + i * .22:.2f}s">{icon(ic)}<b>{t}</b></div>' for i, (ic, t) in enumerate(
+              [("calendar-days", "Mis turnos"), ("folder-open", "Mis estudios"), ("file-text", "Mis certificados")]))}
+        </div>
+        <div class="a pop okline" style="--d:{c[2]}s">{icon("message-circle-off")} Sin pedírtelo por WhatsApp</div>"""),
+
+    dict(vo=[C("Y para tus pacientes,"), C("es gratis.")], html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Para el paciente</div>
+        <div class="a pop price" style="--d:{c[1]}s">$0</div>
+        <p class="a rise center muted" style="--d:{c[1] + .5}s">Siempre</p>"""),
+
+    dict(dark=True, vo=[C("Medilu."), C("Tu consultorio entero, en una app.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{iso("hero-iso sm", True)}</div>
+        <div class="a rise wordmark" style="--d:{c[0]}s">Medi<span>lu</span></div>
+        <p class="a rise center" style="--d:{c[1]}s">Tu consultorio entero, en una app</p>
+        <div class="a pop kw" style="--d:{c[1] + 1.4}s">Escribinos PRUEBA</div>
+        <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
+]
+
 # nombre → escenas, archivos de salida y escena de la portada
 REELS = {
+    "reel-sin-llamar": dict(escenas=ESCENAS_SIN_LLAMAR, mp4="reel-sin-llamar.mp4", portada="reel-sin-llamar-portada.png",
+                            guion="reel-sin-llamar-guion.txt", escena_portada=1),
     "reel-vacaciones": dict(escenas=ESCENAS_VACACIONES, mp4="reel-vacaciones.mp4", portada="reel-vacaciones-portada.png",
                             guion="reel-vacaciones-guion.txt", escena_portada=0),
     "medilu-video": dict(escenas=ESCENAS, mp4="medilu-video.mp4", portada="portada.png", guion="guion.txt", escena_portada=2),
@@ -463,6 +522,11 @@ p {{ font-size: 48px; line-height: 1.3; }}
 .bloq span {{ font-size: 38px; color: var(--muted); }}
 .days span.off {{ text-decoration: line-through; opacity: .45; }}
 p.small {{ font-size: 38px; opacity: .85; }}
+/* Reel «3 cosas sin llamarte» */
+.calls {{ display: grid; gap: 26px; justify-items: center; }}
+.dark .pill {{ background: var(--on-primary); }}
+.big-n {{ font-size: 340px; font-weight: 800; letter-spacing: -.06em; line-height: .9; color: var(--primary); }}
+.num {{ width: 150px; height: 150px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: 90px; font-weight: 800; display: grid; place-items: center; }}
 /* Subtítulos: por encima de la zona que tapa la interfaz de Reels */
 .caps {{ position: absolute; z-index: 100; left: 70px; right: 70px; top: 1380px; height: 260px; display: grid; place-items: center; }}
 .cap {{ grid-area: 1 / 1; text-align: center; font-size: 56px; line-height: 1.32; font-weight: 600; opacity: 0;
