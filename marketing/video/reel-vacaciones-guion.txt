@@ -1,0 +1,8 @@
+[  0.0s] Te vas de vacaciones en enero… y tu teléfono no.
+[  4.4s] Cerrás el consultorio dos semanas, pero los mensajes siguen: «¿Tenés turno?» «¿Cuándo volvés?»
+[ 11.6s] Con Medilu, bloqueás tus días de vacaciones, y en esas fechas nadie puede reservar.
+[ 18.0s] Tus pacientes sacan turno solos para cuando vuelvas, desde el celular, sin escribirte.
+[ 24.5s] Volvés, abrís la agenda, y los turnos ya están ahí.
+[ 29.7s] Medilu. Tu consultorio entero, en una app.
+
+Duración: 36.6 s · Voz: es-UY-ValentinaNeural

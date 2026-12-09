@@ -9,6 +9,7 @@ Requisitos (una vez):  pip install edge-tts playwright imageio-ffmpeg
 Uso:                   python build_video.py [reel] [--muestras]
 Reels (ver REELS):     medilu-video  video ilustrativo fijado (semana 1, por defecto)
                        reel-turno    «turno a las 23:14» (semana 2)
+                       reel-vacaciones «te vas de vacaciones en enero» (diciembre)
 Salida:                el MP4, la portada y el guion de ese reel, en esta carpeta.
 """
 import asyncio, html, json, pathlib, re, subprocess, sys
@@ -217,8 +218,83 @@ ESCENAS_TURNO = [
         <p class="a rise center" style="--d:{c[1] + .8}s">{HANDLE} · sin tarjeta</p>"""),
 ]
 
+def lu_avatar(cls="lu-av", gorro=True):
+    """Avatar de Lu (frontend/src/components/lu/Lu.tsx): cruz con carita y, en Navidad, gorrito."""
+    tinta = "#16233B"
+    sombrero = ('<g transform="translate(32 20) rotate(-6)">'
+                '<path d="M-12 -3C-12 -12 -6 -18 2 -18C9 -18 15 -15 18 -10L15 -8C13 -10 11 -11 10 -11C11 -8 12 -6 12 -3Z" fill="#D7263D"/>'
+                '<rect x="-14" y="-2.8" width="28" height="8" rx="4" fill="#16233B" fill-opacity="0.18"/>'
+                '<rect x="-14" y="-4" width="28" height="8" rx="4" fill="#FFFFFF"/>'
+                '<circle cx="18" cy="-10" r="4.5" fill="#FFFFFF"/></g>') if gorro else \
+        '<circle cx="51" cy="13" r="4" fill="var(--turno-on)"/>'
+    return (f'<svg viewBox="0 0 64 64" class="{cls}"><circle cx="32" cy="32" r="32" fill="var(--primary)"/>'
+            '<g fill="#fff"><rect x="20" y="8" width="24" height="48" rx="9"/><rect x="8" y="20" width="48" height="24" rx="9"/></g>'
+            f'<circle cx="27" cy="30.5" r="3" fill="{tinta}"/><circle cx="37" cy="30.5" r="3" fill="{tinta}"/>'
+            '<circle cx="26" cy="29.3" r="1.15" fill="#fff"/><circle cx="36" cy="29.3" r="1.15" fill="#fff"/>'
+            '<ellipse cx="22" cy="35.5" rx="2.8" ry="1.8" fill="#FF9BB0" fill-opacity=".85"/>'
+            '<ellipse cx="42" cy="35.5" rx="2.8" ry="1.8" fill="#FF9BB0" fill-opacity=".85"/>'
+            f'<path d="M29 35.5Q32 39.5 35 35.5Z" fill="{tinta}" stroke="{tinta}" stroke-width="1.2" stroke-linejoin="round"/>'
+            f'{sombrero}</svg>')
+
+
+# Diciembre · «Te vas de vacaciones en enero»: bloqueos + turnos online (datos ficticios, enero de 2027).
+ESCENAS_VACACIONES = [
+    dict(dark=True, vo=[C("Te vas de vacaciones en enero…"), C("y tu teléfono no.")], html=lambda c: f"""
+        <div class="a pop ring-ic rel" style="--d:0s"><div class="wiggle">{icon("smartphone")}</div>
+          <b class="a pop badge" style="--d:.35s">9+</b></div>
+        <h1 class="a rise center bal" style="--d:{c[0]}s">Te vas de vacaciones en enero…</h1>
+        <h2 class="a pop center hl" style="--d:{c[1]}s">y tu teléfono no.</h2>"""),
+
+    dict(vo=[C("Cerrás el consultorio dos semanas,"), C("pero los mensajes siguen:"),
+             C("«¿Tenés turno?»", "¿tenés turno?,"), C("«¿Cuándo volvés?»", "¿cuándo volvés?")], html=lambda c: f"""
+        <div class="a pop pill big" style="--d:{c[0]}s">{icon("luggage")} Cerrado del 4 al 17 de enero</div>
+        <div class="chat">
+          <div class="a slide bub" style="--d:{c[1] + .1}s"><small>{whatsapp()} Paciente · 10:42</small>Hola, ¿tenés turno para el 12?</div>
+          <div class="a slide bub" style="--d:{c[2]}s"><small>{whatsapp()} Paciente · 15:08</small>¿Tenés turno esta semana?</div>
+          <div class="a slide bub" style="--d:{c[3]}s"><small>{whatsapp()} Paciente · 22:31</small>¿Cuándo volvés?</div>
+        </div>"""),
+
+    dict(vo=[C("Con Medilu,"), C("bloqueás tus días de vacaciones,"), C("y en esas fechas nadie puede reservar.")],
+         html=lambda c: f"""
+        <div class="chat">
+          <div class="a rise bub me" style="--d:0s">¿Cómo bloqueo días por vacaciones?</div>
+          <div class="a rise lu-row" style="--d:{c[0] + .2}s">{lu_avatar()}
+            <div class="bub"><small>Lu</small>En Turnos → Bloqueos tocá «Nuevo bloqueo» y elegí las fechas.</div></div>
+        </div>
+        <div class="a pop card bloq" style="--d:{c[1] + .4}s">{icon("calendar-off")}
+          <div><b>Vacaciones</b><span>Lun 4 → Dom 17 de enero</span></div></div>
+        <div class="a pop okline" style="--d:{c[2] + .2}s">{icon("ban")} Nadie puede reservar en esas fechas</div>"""),
+
+    dict(vo=[C("Tus pacientes sacan turno solos para cuando vuelvas,"), C("desde el celular,"), C("sin escribirte.")],
+         html=lambda c: f"""
+        <div class="a rise phone" style="--d:0s">
+          <div class="ph-title">Elegí día y horario</div>
+          <div class="pick-row">{icon("stethoscope")}<div><span>Profesional</span><b>Dra. Paula Sosa</b></div></div>
+          <div class="days"><span class="off">Vie 15</span><span class="off">Sáb 16</span><span class="on">Lun 18</span><span>Mar 19</span></div>
+          <div class="slots"><span>9:00</span><span class="pick" style="--d:{c[1] + .3}s">9:30</span><span>10:00</span></div>
+        </div>
+        <div class="a pop okline" style="--d:{c[2]}s">{icon("message-circle-off")} Sin escribirte por WhatsApp</div>"""),
+
+    dict(vo=[C("Volvés, abrís la agenda,"), C("y los turnos ya están ahí.")], html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Tu agenda</div>
+        <div class="a rise card agenda" style="--d:.1s">
+          <div class="ag-t"><b>Lunes 18 de enero</b><span>4 turnos</span></div>
+          {"".join(f'<div class="ag-row"><i>{h}</i><div class="a pop ag-slot new" style="--d:{c[1] + i * .25:.2f}s"><b>{n}</b><span class="pill turno">{icon("globe")} Online</span></div></div>'
+                   for i, (h, n) in enumerate([("9:00", "Sofía Gómez"), ("9:30", "Martina Ríos"), ("10:00", "Julián Pérez"), ("10:30", "Lucía Díaz")]))}
+        </div>"""),
+
+    dict(dark=True, vo=[C("Medilu."), C("Tu consultorio entero, en una app.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{iso("hero-iso sm", True)}</div>
+        <div class="a rise wordmark" style="--d:{c[0]}s">Medi<span>lu</span></div>
+        <p class="a rise center" style="--d:{c[1]}s">Tu consultorio entero, en una app</p>
+        <div class="a pop kw" style="--d:{c[1] + 1.4}s">Comentá PRUEBA</div>
+        <p class="a rise center small" style="--d:{c[1] + 1.8}s">{DIAS_PRUEBA} días gratis · sin tarjeta · {HANDLE}</p>"""),
+]
+
 # nombre → escenas, archivos de salida y escena de la portada
 REELS = {
+    "reel-vacaciones": dict(escenas=ESCENAS_VACACIONES, mp4="reel-vacaciones.mp4", portada="reel-vacaciones-portada.png",
+                            guion="reel-vacaciones-guion.txt", escena_portada=0),
     "medilu-video": dict(escenas=ESCENAS, mp4="medilu-video.mp4", portada="portada.png", guion="guion.txt", escena_portada=2),
     "reel-turno": dict(escenas=ESCENAS_TURNO, mp4="reel-turno.mp4", portada="reel-turno-portada.png",
                        guion="reel-turno-guion.txt", escena_portada=0),
@@ -364,6 +440,29 @@ p {{ font-size: 48px; line-height: 1.3; }}
 .ag-slot > span {{ font-size: 32px; color: var(--muted); }}
 .ag-slot.new {{ background: var(--card); border: 4px solid var(--turno); box-shadow: 0 20px 40px -24px oklch(0.4 0.1 192 / .6); }}
 .kw {{ padding: 30px 64px; border-radius: 32px; background: var(--on-primary); color: var(--primary); font-size: 80px; font-weight: 800; letter-spacing: -.02em; }}
+/* Reel «vacaciones en enero» */
+.rel {{ position: relative; }}
+.badge {{ position: absolute; top: -26px; right: -30px; min-width: 104px; height: 104px; padding: 0 20px; border-radius: 999px;
+  background: oklch(0.58 0.2 25); color: #fff; font-size: 50px; font-weight: 800; display: grid; place-items: center;
+  border: 8px solid var(--primary); }}
+.hl {{ color: var(--turno-on); }}
+.pill.big {{ font-size: 42px; padding: 22px 40px; }}
+.pill.big svg {{ width: 48px; height: 48px; }}
+.chat {{ display: grid; gap: 28px; width: 100%; }}
+.bub {{ max-width: 86%; justify-self: start; padding: 26px 36px 30px; border-radius: 40px 40px 40px 12px; background: var(--card);
+  border: 3px solid var(--border); font-size: 46px; line-height: 1.25; box-shadow: 0 24px 50px -34px oklch(0.3 0.08 256 / .5); }}
+.bub small {{ display: flex; align-items: center; gap: 12px; font-size: 28px; font-weight: 600; color: var(--muted); margin-bottom: 8px; }}
+.bub small svg {{ width: 30px; height: 30px; color: var(--wa); }}
+.bub.me {{ justify-self: end; border-radius: 40px 40px 12px 40px; background: var(--primary); color: var(--on-primary); border-color: transparent; }}
+.lu-row {{ display: flex; align-items: flex-end; gap: 22px; }}
+.lu-row .bub {{ max-width: none; flex: 1; }}
+.lu-av {{ width: 120px; height: 120px; flex: none; }}
+.bloq {{ width: 100%; display: flex; align-items: center; gap: 34px; padding: 40px 46px; }}
+.bloq > svg {{ width: 84px; height: 84px; padding: 22px; box-sizing: content-box; border-radius: 28px; background: var(--accent); color: var(--primary); }}
+.bloq b {{ display: block; font-size: 50px; letter-spacing: -.02em; }}
+.bloq span {{ font-size: 38px; color: var(--muted); }}
+.days span.off {{ text-decoration: line-through; opacity: .45; }}
+p.small {{ font-size: 38px; opacity: .85; }}
 /* Subtítulos: por encima de la zona que tapa la interfaz de Reels */
 .caps {{ position: absolute; z-index: 100; left: 70px; right: 70px; top: 1380px; height: 260px; display: grid; place-items: center; }}
 .cap {{ grid-area: 1 / 1; text-align: center; font-size: 56px; line-height: 1.32; font-weight: 600; opacity: 0;

@@ -106,6 +106,7 @@ Grabaciones de pantalla para los Reels: usar **DEV-Medilu** con el seed de datos
 | Video ilustrativo con voz en off (+ portada, guion) | 1080×1920, MP4, 71 s, subtitulado | `video/medilu-video.mp4` | `python video/build_video.py` (ver requisitos en el script) |
 | Semana 2: carrusel «Cómo contratar» | 7 × 1080×1350 | `instagram/carrusel-contratar/` | `python instagram/build.py` |
 | Semana 2: reel «23:14» (+ portada, guion) | 1080×1920, MP4, 36 s, subtitulado | `video/reel-turno.mp4` | `python video/build_video.py reel-turno` |
+| Diciembre: reel «Vacaciones en enero» (+ portada, guion) | 1080×1920, MP4, 37 s, subtitulado | `video/reel-vacaciones.mp4` | `python video/build_video.py reel-vacaciones` |
 
 Los precios están como constantes al principio de `instagram/build.py`: si cambia la tabla
 `plan`, actualizarlos ahí y regenerar.
