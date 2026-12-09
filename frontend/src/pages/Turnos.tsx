@@ -25,6 +25,7 @@ import { SelectField } from "@/components/form/SelectField"
 import { Buscador } from "@/components/form/Buscador"
 import { Container, PageHero } from "@/components/site/Section"
 import { Paginacion } from "@/components/site/Paginacion"
+import { tituloDeRuta } from "@/components/site/A11y"
 import {
   AvatarProfesional,
   PerfilProfesionalSheet,
@@ -167,6 +168,12 @@ export default function Turnos() {
   }
 
   const clinicaNombre = clinicaInfo?.nombre ?? null
+
+  // Con una clínica elegida, el mismo título que manda el servidor para buscadores
+  // (backend/utils/seoHead.js): «Turnos en <clínica> · Medilu».
+  useEffect(() => {
+    document.title = clinicaNombre ? `Turnos en ${clinicaNombre} · Medilu` : tituloDeRuta("/turnos")
+  }, [clinicaNombre])
   // Un profesional de la URL que no atiende en esta clínica no cuenta como elegido.
   const prof = lista?.find((p) => String(p.id) === profId) ?? null
 

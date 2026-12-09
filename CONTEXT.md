@@ -96,6 +96,20 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
 
 ## 7. Changelog
 
+### 2026-12-09 — SEO: `<head>` por página desde el servidor y clínicas en el sitemap
+- **`utils/seoHead.js`:** el fallback del SPA ya no manda el `index.html` tal cual. Cada
+  página pública sale con su `<title>`, description, `canonical`, Open Graph y, en la home,
+  datos estructurados `Organization` y `WebSite`. Las rutas de cuenta y panel llevan
+  `noindex`, y las que el SPA no conoce responden **404** (antes eran un 200 «soft 404»).
+  Las `.html` viejas pasan a ser 301 del servidor (con su query).
+- **Clínicas:** `/turnos?clinica=<slug>` sale con «Turnos en <clínica> · Medilu», su
+  descripción y JSON-LD `MedicalClinic`, y entra al `sitemap.xml` (solo clínicas públicas:
+  activas, con suscripción vigente y turnos online prendidos; `utils/clinicasPublicas.js`,
+  cacheadas 5 min).
+- **Títulos en sintonía:** `PAGINAS` (seoHead.js) y `TITULOS` (A11y.tsx) tienen que coincidir;
+  `npm run check:seo` (backend) lo verifica junto con que toda ruta de `App.tsx` esté
+  clasificada.
+
 ### 2026-12-09 — Producción en medilu.com.ar (Cloud Server propio) y redirección desde Render
 - **Por qué:** Render free bloquea la salida SMTP (puertos 25/465/587) desde el 26/09/2025;
   todos los mails (confirmación de turno, recordatorios, accesos) fallaban con

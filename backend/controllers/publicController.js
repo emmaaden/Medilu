@@ -12,6 +12,7 @@ const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_KEY
 const { clinicasSinTurnosOnline } = require('../utils/turnosOnline'); // Fase N2
 const membresias = require('../utils/membresias');
 const { armarPerfil } = require('../utils/perfilProfesional'); // Fase AF
+const { clinicasPublicas } = require('../utils/clinicasPublicas');
 
 // Resuelve un slug de clínica a su fila (id, nombre, slug). Devuelve null si no existe.
 async function resolverClinicaPorSlug(slug) {
@@ -63,17 +64,8 @@ const CLINICAS_POR_PAGINA = 8;
 // Respuesta: { clinicas: [ { slug, nombre, direccion, descripcion } ], total, page, pageSize }
 exports.listarClinicas = async (req, res) => {
     try {
-        const { data, error } = await supabase
-            .from('clinica')
-            .select('id, nombre, slug, direccion, descripcion')
-            .eq('activa', true)
-            .not('slug', 'is', null)
-            .order('nombre', { ascending: true });
-        if (error) throw error;
-        const sinServicio = await clinicasSinTurnosOnline();
         const palabras = normalizar(req.query.q).split(/\s+/).filter(Boolean);
-        const todas = (data || [])
-            .filter((c) => !sinServicio.has(c.id))
+        const todas = (await clinicasPublicas())
             .filter((c) => {
                 if (!palabras.length) return true;
                 const texto = normalizar(`${c.nombre} ${c.direccion || ''}`);

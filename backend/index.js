@@ -29,6 +29,7 @@ const auditoriaRoutes = require('./routes/auditoriaRoutes'); // Fase J: auditor�
 const catalogoRoutes = require('./routes/catalogoRoutes'); // Fase K: obras sociales, CIE-10 y prácticas
 const autorizacionRoutes = require('./routes/autorizacionRoutes'); // Fase K: autorizaciones previas
 const legalRoutes = require('./routes/legalRoutes'); // robots/sitemap + botón de arrepentimiento y de baja
+const seoHead = require('./utils/seoHead'); // <head> por página del SPA (título, canonical, JSON-LD)
 const planRoutes = require('./routes/planRoutes'); // Fase L: catálogo de planes y plan de la clínica
 const plataformaRoutes = require('./routes/plataformaRoutes'); // Fase L: activación de planes (equipo de la plataforma)
 const pagoRoutes = require('./routes/pagoRoutes'); // Fase M: suscripción de la clínica con Mercado Pago
@@ -246,7 +247,9 @@ app.use('/', legalRoutes);
 
 const spaDist = path.join(__dirname, '..', 'frontend', 'dist');
 if (isProd) {
-    app.use(express.static(spaDist));
+    app.use(seoHead.legacyHtml);
+    // index: false → "/" no sale como archivo: lo arma el fallback con su <head> de SEO.
+    app.use(express.static(spaDist, { index: false }));
 }
 
 // Las páginas .html legacy de backend/public YA NO se publican: todas tienen su
@@ -750,11 +753,14 @@ if (isProd) {
     const isApiPath = (p) =>
         API_PREFIXES.some((pre) => p === pre || p.startsWith(pre + '/'));
 
+    // index.html con título, description, canonical y datos estructurados de la página
+    // pedida (utils/seoHead.js); las rutas que el SPA no conoce responden 404.
+    const paginaSpa = seoHead.paginaSpa(spaDist);
     app.use((req, res, next) => {
         if (req.method !== 'GET') return next();
         if (isApiPath(req.path)) return next();
         if (!req.accepts('html')) return next();
-        return res.sendFile(path.join(spaDist, 'index.html'));
+        return paginaSpa(req, res, next);
     });
 }
 
