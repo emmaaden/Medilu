@@ -14,6 +14,7 @@ Reels (ver REELS):     medilu-video  video ilustrativo fijado (semana 1, por def
                        reel-lu       «Conocé a Lu» (diciembre)
                        reel-certificado «El certificado en 30 segundos» (diciembre)
                        reel-mito     «Mito: si dejo de pagar pierdo todo» (diciembre)
+                       reel-estudio  «La foto del estudio por WhatsApp» (diciembre)
 Salida:                el MP4, la portada y el guion de ese reel, en esta carpeta.
 """
 import asyncio, html, json, pathlib, re, subprocess, sys
@@ -518,8 +519,65 @@ ESCENAS_MITO = [
         <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
 ]
 
+# Diciembre · «La foto del estudio por WhatsApp»: frontend/src/pages/MisEstudios.tsx (paciente) y
+# dashboard/EstudiosCompartidos.tsx (profesional). Datos ficticios.
+FOTO_BORROSA = '<div class="foto-wa"><i></i><i></i><i></i><i></i><i></i></div>'
+ESCENAS_ESTUDIO = [
+    dict(vo=[C("¿Tu paciente te manda la foto del estudio por WhatsApp?"), C("¿Otra vez?")], html=lambda c: f"""
+        <div class="chat">
+          <div class="a slide bub" style="--d:.2s"><small>{whatsapp()} Paciente · 23:14</small>Doc, le mando el análisis</div>
+          <div class="a slide bub foto" style="--d:.9s">{FOTO_BORROSA}</div>
+          <div class="a slide bub" style="--d:1.6s"><small>{whatsapp()} Paciente · 23:15</small>Perdón, salió movida 🙈</div>
+        </div>
+        <h1 class="a pop center hl-d" style="--d:{c[1]}s">…otra vez</h1>"""),
+
+    dict(vo=[C("Sale movida, cortada,"), C("y después la tenés que buscar entre cientos de mensajes.")], html=lambda c: f"""
+        <div class="a rise card big-card" style="--d:0s">
+          <div class="search">{icon("search")}<span>{dictado("análisis", c[1] + .3, .12)}</span></div>
+          <div class="a fade buscando" style="--d:{c[1] + 1.4}s">Buscando en 1.284 mensajes…</div>
+        </div>"""),
+
+    dict(vo=[C("Con Medilu, el paciente sube el estudio desde su cuenta:"), C("foto o PDF.")], html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Mis estudios · paciente</div>
+        <div class="a rise card big-card" style="--d:.3s">
+          <div class="a pop btn-p" style="--d:.8s">{icon("upload")} Subir estudio</div>
+          <div class="a pop pac" style="--d:{c[1]}s">{icon("file-text")}<div><b>Hemograma completo</b><span>Laboratorio · PDF</span></div></div>
+        </div>"""),
+
+    dict(vo=[C("Toca Compartir"), C("y elige a su profesional.")], html=lambda c: f"""
+        <div class="a rise card big-card" style="--d:0s">
+          <div class="pac">{icon("file-text")}<div><b>Hemograma completo</b><span>Laboratorio · PDF</span></div></div>
+          <div class="a pop btn-p" style="--d:{c[0] + .2}s">{icon("share-2")} Compartir</div>
+          <div class="a pop fld" style="--d:{c[1]}s"><b>{icon("user-round")} Dra. Paula Gómez</b></div>
+        </div>
+        <div class="a pop okline" style="--d:{c[1] + 1.3}s">{icon("check")} Compartido</div>"""),
+
+    dict(vo=[C("Vos lo ves en tu panel, en Compartidos conmigo:"), C("todos en un mismo lugar, y no se pierde.")], html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Estudios · Compartidos conmigo</div>
+        <div class="steps">
+          {"".join(f'<div class="a slideL card est" style="--d:{.4 + i * .35:.2f}s">{icon(ic)}<div><b>{t}</b><span>{p}</span></div></div>' for i, (ic, t, p) in enumerate([
+              ("file-text", "Hemograma completo", "Lucía Fernández · hoy"),
+              ("image", "Radiografía panorámica", "Martín Sosa · ayer"),
+              ("file-text", "Ecografía abdominal", "Ana Ruiz · 12/12")]))}
+        </div>"""),
+
+    dict(vo=[C("Y si el estudio lo cargás vos,"), C("también le queda al paciente en su cuenta.")], html=lambda c: f"""
+        <div class="a pop ring-ic" style="--d:0s">{icon("folder-open")}</div>
+        <h2 class="a rise center bal" style="--d:{c[0]}s">¿Lo cargás vos?</h2>
+        <div class="a pop pill big turno" style="--d:{c[1]}s">{icon("circle-check")} También lo ve en Mis estudios</div>"""),
+
+    dict(dark=True, vo=[C("Medilu."), C("Tu consultorio entero, en una app.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{iso("hero-iso sm", True)}</div>
+        <div class="a rise wordmark" style="--d:{c[0]}s">Medi<span>lu</span></div>
+        <p class="a rise center" style="--d:{c[1]}s">Tu consultorio entero, en una app</p>
+        <div class="a pop kw" style="--d:{c[1] + 1.4}s">Escribinos PRUEBA</div>
+        <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
+]
+
 # nombre → escenas, archivos de salida y escena de la portada
 REELS = {
+    "reel-estudio": dict(escenas=ESCENAS_ESTUDIO, mp4="reel-estudio.mp4", portada="reel-estudio-portada.png",
+                         guion="reel-estudio-guion.txt", escena_portada=0),
     "reel-mito": dict(escenas=ESCENAS_MITO, mp4="reel-mito.mp4", portada="reel-mito-portada.png",
                       guion="reel-mito-guion.txt", escena_portada=0),
     "reel-certificado": dict(escenas=ESCENAS_CERT, mp4="reel-certificado.mp4", portada="reel-certificado-portada.png",
@@ -698,6 +756,19 @@ p {{ font-size: 48px; line-height: 1.3; }}
 .bloq span {{ font-size: 38px; color: var(--muted); }}
 .days span.off {{ text-decoration: line-through; opacity: .45; }}
 p.small {{ font-size: 38px; opacity: .85; }}
+/* Reel «La foto del estudio por WhatsApp» */
+.bub.foto {{ padding: 14px; }}
+.foto-wa {{ width: 560px; height: 380px; border-radius: 28px; padding: 46px 40px; display: grid; gap: 26px; align-content: start;
+  background: oklch(0.93 0.02 80); transform: rotate(-4deg); filter: blur(5px); }}
+.foto-wa i {{ display: block; height: 20px; border-radius: 10px; background: oklch(0.6 0.03 80); }}
+.foto-wa i:nth-child(2n) {{ width: 70%; }}
+.buscando {{ font-size: 40px; color: var(--muted); text-align: center; }}
+.hl-d {{ color: oklch(0.6 0.2 25); font-size: 110px; }}
+.fld b svg {{ width: 48px; height: 48px; color: var(--primary); vertical-align: -8px; margin-right: 12px; }}
+.est {{ display: flex; align-items: center; gap: 30px; padding: 36px 40px; }}
+.est svg {{ width: 64px; height: 64px; flex: none; color: var(--primary); }}
+.est b {{ display: block; font-size: 46px; }}
+.est span {{ font-size: 34px; color: var(--muted); }}
 /* Reel «Mito» */
 .mito {{ padding: 20px 70px; border: 12px solid oklch(0.68 0.19 25); border-radius: 30px; color: oklch(0.8 0.15 25);
   font-size: 150px; font-weight: 800; letter-spacing: .06em; }}

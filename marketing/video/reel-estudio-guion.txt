@@ -1,0 +1,9 @@
+[  0.0s] ¿Tu paciente te manda la foto del estudio por WhatsApp? ¿Otra vez?
+[  5.9s] Sale movida, cortada, y después la tenés que buscar entre cientos de mensajes.
+[ 12.3s] Con Medilu, el paciente sube el estudio desde su cuenta: foto o PDF.
+[ 18.3s] Toca Compartir y elige a su profesional.
+[ 22.0s] Vos lo ves en tu panel, en Compartidos conmigo: todos en un mismo lugar, y no se pierde.
+[ 28.8s] Y si el estudio lo cargás vos, también le queda al paciente en su cuenta.
+[ 34.3s] Medilu. Tu consultorio entero, en una app.
+
+Duración: 41.2 s · Voz: es-UY-ValentinaNeural
