@@ -12,6 +12,7 @@ Reels (ver REELS):     medilu-video  video ilustrativo fijado (semana 1, por def
                        reel-vacaciones «te vas de vacaciones en enero» (diciembre)
                        reel-sin-llamar «3 cosas que tu paciente hace sin llamarte» (diciembre)
                        reel-lu       «Conocé a Lu» (diciembre)
+                       reel-certificado «El certificado en 30 segundos» (diciembre)
 Salida:                el MP4, la portada y el guion de ese reel, en esta carpeta.
 """
 import asyncio, html, json, pathlib, re, subprocess, sys
@@ -411,8 +412,67 @@ ESCENAS_LU = [
         <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
 ]
 
+FIRMA = ("M10 80 C 40 20, 60 20, 70 70 S 100 110, 120 60 S 150 10, 170 60 C 180 85, 195 90, 210 60 "
+         "C 222 38, 240 40, 245 62 C 250 82, 268 84, 290 55 L 300 45 C 320 70, 350 75, 390 40")
+
+# Diciembre · «El certificado en 30 segundos»: flujo de frontend/src/pages/dashboard/Certificados.tsx (datos ficticios).
+ESCENAS_CERT = [
+    dict(dark=True, vo=[C("¿Seguís haciendo los certificados a mano?"), C("Hacelo en 30 segundos.", "Hacelo en treinta segundos.")],
+         html=lambda c: f"""
+        <div class="a pop clock" style="--d:0s">0:30</div>
+        <h1 class="a rise center bal" style="--d:{c[0] + .2}s">¿Seguís haciendo los certificados a mano?</h1>
+        <h2 class="a pop center hl" style="--d:{c[1]}s">Hacelo en 30 segundos.</h2>"""),
+
+    dict(vo=[C("Uno:"), C("cargás tu firma o tu sello una sola vez.")], html=lambda c: f"""
+        <div class="a pop num" style="--d:{c[0]}s">1</div>
+        <div class="a rise card big-card" style="--d:{c[1]}s">
+          <div class="mail-t">{icon("pen-line")} Tu firma</div>
+          <svg class="sig" viewBox="0 0 400 120"><path class="a draw" style="--d:{c[1] + .4}s" pathLength="1" d="{FIRMA}"/></svg>
+          <div class="sig-l">Imagen PNG o JPG</div>
+        </div>
+        <div class="a pop okline" style="--d:{c[1] + 1.6}s">{icon("check")} Se usa en todos tus certificados</div>"""),
+
+    dict(vo=[C("Dos:"), C("elegís al paciente,"), C("buscándolo por nombre o DNI.")], html=lambda c: f"""
+        <div class="a pop num" style="--d:{c[0]}s">2</div>
+        <div class="a rise card big-card" style="--d:{c[1]}s">
+          <div class="search">{icon("search")}<span>{dictado("30.456.789", c[2], .1)}</span></div>
+          <div class="a pop pac" style="--d:{c[2] + 1.3}s">{icon("user-round")}<div><b>Lucía Fernández</b><span>DNI 30.456.789</span></div></div>
+        </div>"""),
+
+    dict(vo=[C("Tres:"), C("completás el motivo y los días de reposo,"), C("y tocás Generar.")], html=lambda c: f"""
+        <div class="a pop num" style="--d:{c[0]}s">3</div>
+        <div class="a rise card big-card form" style="--d:{c[1]}s">
+          <div class="fld"><span>Motivo</span><b>{dictado("Reposo por cuadro gripal", c[1] + .4, .14)}</b></div>
+          <div class="fld"><span>Días de reposo</span><b class="a fade" style="--d:{c[1] + 1.6}s">2</b></div>
+          <div class="a pop btn-p" style="--d:{c[2] + .3}s">{icon("file-text")} Generar</div>
+        </div>"""),
+
+    dict(vo=[C("Sale el PDF con tu firma"), C("y le queda al paciente en su cuenta.")], html=lambda c: f"""
+        <div class="a rise card cert" style="--d:0s">
+          <div class="cert-t">Certificado médico</div>
+          <i class="ln" style="width:92%"></i><i class="ln" style="width:78%"></i><i class="ln" style="width:85%"></i><i class="ln" style="width:55%"></i>
+          <svg class="sig" viewBox="0 0 400 120"><path class="a draw" style="--d:.3s" pathLength="1" d="{FIRMA}"/></svg>
+          <div class="sig-l">Firma del profesional</div>
+        </div>
+        <div class="a slide toast inline" style="--d:{c[1]}s">{icon("send")}<div><b>Enviado</b><span>a Mis certificados del paciente</span></div></div>"""),
+
+    dict(vo=[C("¿Lo hiciste en papel?"), C("Subís la foto y también le queda.")], html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Certificado en papel</div>
+        <div class="a pop ring-ic" style="--d:{c[0]}s">{icon("camera")}</div>
+        <div class="a pop pill big" style="--d:{c[1] + .3}s">{icon("paperclip")} certificado.jpg · Subido</div>"""),
+
+    dict(dark=True, vo=[C("Medilu."), C("Tu consultorio entero, en una app.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{iso("hero-iso sm", True)}</div>
+        <div class="a rise wordmark" style="--d:{c[0]}s">Medi<span>lu</span></div>
+        <p class="a rise center" style="--d:{c[1]}s">Tu consultorio entero, en una app</p>
+        <div class="a pop kw" style="--d:{c[1] + 1.4}s">Escribinos PRUEBA</div>
+        <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
+]
+
 # nombre → escenas, archivos de salida y escena de la portada
 REELS = {
+    "reel-certificado": dict(escenas=ESCENAS_CERT, mp4="reel-certificado.mp4", portada="reel-certificado-portada.png",
+                             guion="reel-certificado-guion.txt", escena_portada=0),
     "reel-lu": dict(escenas=ESCENAS_LU, mp4="reel-lu.mp4", portada="reel-lu-portada.png",
                     guion="reel-lu-guion.txt", escena_portada=0),
     "reel-sin-llamar": dict(escenas=ESCENAS_SIN_LLAMAR, mp4="reel-sin-llamar.mp4", portada="reel-sin-llamar-portada.png",
@@ -587,6 +647,20 @@ p {{ font-size: 48px; line-height: 1.3; }}
 .bloq span {{ font-size: 38px; color: var(--muted); }}
 .days span.off {{ text-decoration: line-through; opacity: .45; }}
 p.small {{ font-size: 38px; opacity: .85; }}
+/* Reel «El certificado en 30 segundos» */
+.search {{ display: flex; align-items: center; gap: 22px; padding: 28px 32px; border-radius: 26px; border: 3px solid var(--border); font-size: 46px; }}
+.search svg {{ width: 52px; height: 52px; color: var(--muted); }}
+.pac {{ display: flex; align-items: center; gap: 26px; padding: 28px 32px; border-radius: 26px; background: var(--accent); }}
+.pac svg {{ width: 64px; height: 64px; color: var(--primary); }}
+.pac b {{ display: block; font-size: 44px; }}
+.pac span {{ font-size: 34px; color: var(--muted); }}
+.form {{ gap: 30px; }}
+.fld {{ display: grid; gap: 10px; }}
+.fld > span {{ font-size: 32px; font-weight: 600; color: var(--muted); }}
+.fld b {{ display: block; min-height: 96px; padding: 22px 28px; border-radius: 22px; border: 3px solid var(--border); font-size: 44px; font-weight: 500; }}
+.btn-p {{ display: flex; align-items: center; justify-content: center; gap: 18px; height: 116px; border-radius: 26px;
+  background: var(--primary); color: var(--on-primary); font-size: 46px; font-weight: 700; }}
+.btn-p svg {{ width: 52px; height: 52px; }}
 /* Reel «Conocé a Lu» */
 .lu-av.hero {{ width: 300px; height: 300px; }}
 .lu-av.sm {{ width: 92px; height: 92px; }}
