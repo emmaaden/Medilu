@@ -23,10 +23,12 @@ const BASE = "Medilu"
 
 // Título por ruta (WCAG 2.4.2): cada página tiene un <title> propio, que es lo primero
 // que anuncia un lector de pantalla al navegar dentro del SPA.
+// ⚠️ Las páginas públicas tienen que coincidir con PAGINAS de backend/utils/seoHead.js
+// (el servidor manda el mismo título en el HTML para los buscadores).
 const TITULOS: Record<string, string> = {
-  "/": "Turnos y gestión clínica",
-  "/turnos": "Reservar turno",
-  "/planes": "Planes",
+  "/": "Turnos médicos online e historia clínica digital",
+  "/turnos": "Sacar turno médico online",
+  "/planes": "Planes para consultorios y clínicas",
   "/login": "Iniciar sesión",
   "/register": "Crear cuenta",
   "/register/paciente": "Registro de paciente",
@@ -68,13 +70,18 @@ const TITULOS: Record<string, string> = {
   "/dashboard/plataforma": "Plataforma · Panel",
 }
 
+/** Título completo de una ruta («Planes para consultorios y clínicas · Medilu»). */
+export function tituloDeRuta(pathname: string) {
+  const ruta = pathname.replace(/\/+$/, "") || "/"
+  const titulo = TITULOS[ruta] ?? "Página no encontrada"
+  return ruta === "/" ? `${BASE} · ${titulo}` : `${titulo} · ${BASE}`
+}
+
 /** Actualiza document.title según la ruta actual. Montar una vez por layout. */
 export function RouteTitle() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const ruta = pathname.replace(/\/+$/, "") || "/"
-    const titulo = TITULOS[ruta] ?? "Página no encontrada"
-    document.title = ruta === "/" ? `${BASE} · ${titulo}` : `${titulo} · ${BASE}`
+    document.title = tituloDeRuta(pathname)
   }, [pathname])
   return null
 }

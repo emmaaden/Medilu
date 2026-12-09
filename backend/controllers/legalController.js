@@ -8,6 +8,7 @@ const { sendMail } = require('../utils/mailer');
 const { layoutMail, parrafo, fuerte, datos, aviso, nota, esc } = require('../utils/emailLayout');
 const { supabase } = require('../config/supabaseClient');
 const suscripcionMp = require('../utils/suscripcionMp');
+const { PAGINAS, clinicasEnCache } = require('../utils/seoHead');
 
 function escapeHtml(s) {
     return String(s || '')
@@ -239,29 +240,17 @@ exports.reporteSuplantacion = async (req, res) => {
     res.json({ codigo, notificado });
 };
 
-// Rutas públicas e indexables del SPA. Las privadas (panel, cuenta del paciente,
-// gestión de turnos por token, reset de contraseña) quedan fuera y bloqueadas en robots.
-const RUTAS_PUBLICAS = [
-    { path: '/', changefreq: 'monthly', priority: '1.0' },
-    { path: '/turnos', changefreq: 'weekly', priority: '0.9' },
-    { path: '/planes', changefreq: 'monthly', priority: '0.8' },
-    { path: '/register', changefreq: 'yearly', priority: '0.5' },
-    { path: '/register/paciente', changefreq: 'yearly', priority: '0.5' },
-    { path: '/register/profesional', changefreq: 'yearly', priority: '0.5' },
-    { path: '/login', changefreq: 'yearly', priority: '0.3' },
-    { path: '/terminos', changefreq: 'yearly', priority: '0.3' },
-    { path: '/privacidad', changefreq: 'yearly', priority: '0.3' },
-    { path: '/cookies', changefreq: 'yearly', priority: '0.3' },
-    { path: '/reembolsos', changefreq: 'yearly', priority: '0.3' },
-    { path: '/arrepentimiento', changefreq: 'yearly', priority: '0.3' },
-    { path: '/baja', changefreq: 'yearly', priority: '0.3' },
-    { path: '/reportar-suplantacion', changefreq: 'yearly', priority: '0.3' },
-    { path: '/accesibilidad', changefreq: 'yearly', priority: '0.3' },
-];
+// Rutas públicas e indexables del SPA: las define utils/seoHead.js (con su título y
+// description). Las privadas (panel, cuenta del paciente, gestión de turnos por token,
+// reset de contraseña) quedan fuera y bloqueadas en robots.
+const RUTAS_PUBLICAS = Object.entries(PAGINAS).map(([p, pag]) => ({
+    path: p, changefreq: pag.changefreq, priority: pag.priority,
+}));
 
 const RUTAS_PRIVADAS = [
-    '/dashboard', '/mis-turnos', '/mi-perfil', '/mi-historia', '/mis-certificados',
-    '/mis-estudios', '/gestionar-turno', '/reset-password', '/seleccionar-clinica',
+    '/dashboard', '/mis-turnos', '/mi-perfil', '/mi-familia', '/mi-historia', '/mis-certificados',
+    '/mis-estudios', '/gestionar-turno', '/completar-datos', '/reset-password', '/seleccionar-clinica',
+    '/elegir-perfil', '/activar-cuenta',
     '/forgot-password', '/confirmar-email', '/register/recepcion',
     // API (no son páginas)
     '/api/', '/auth/', '/hour/', '/pacient/', '/profesional/', '/avatars/',
@@ -282,9 +271,24 @@ exports.robots = (req, res) => {
     res.type('text/plain').send(lineas.join('\n'));
 };
 
-exports.sitemap = (req, res) => {
+// Incluye la página de reserva de cada clínica pública (/turnos?clinica=<slug>), que
+// sale con su propio título y datos estructurados (utils/seoHead.js). Si la base no
+// responde, el sitemap igual se arma con las páginas fijas.
+exports.sitemap = async (req, res) => {
     const base = baseUrl(req);
-    const urls = RUTAS_PUBLICAS.map((r) => [
+    let clinicas = [];
+    try {
+        clinicas = await clinicasEnCache();
+    } catch (err) {
+        console.error('[sitemap] no se pudieron leer las clínicas:', err.message);
+    }
+    const entradas = [
+        ...RUTAS_PUBLICAS,
+        ...clinicas.map((c) => ({
+            path: `/turnos?clinica=${encodeURIComponent(c.slug)}`, changefreq: 'weekly', priority: '0.8',
+        })),
+    ];
+    const urls = entradas.map((r) => [
         '  <url>',
         `    <loc>${escapeHtml(base + r.path)}</loc>`,
         `    <changefreq>${r.changefreq}</changefreq>`,
