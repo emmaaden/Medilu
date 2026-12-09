@@ -96,6 +96,19 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
 
 ## 7. Changelog
 
+### 2026-12-09 — Producción en medilu.com.ar (Cloud Server propio) y redirección desde Render
+- **Por qué:** Render free bloquea la salida SMTP (puertos 25/465/587) desde el 26/09/2025;
+  todos los mails (confirmación de turno, recordatorios, accesos) fallaban con
+  `Connection timeout`. En el server nuevo el SMTP a Gmail por 587 funciona.
+- **Producción:** `https://medilu.com.ar` (nginx + Let's Encrypt → PM2 → Express, una sola
+  instancia por los schedulers in-process). `medilu.online`, `medilu.store` y los `www`
+  redirigen con 301 al dominio principal. Los archivos de deploy no se versionan (`deploy/`
+  está en `.gitignore`).
+- **`REDIRECT_TO_URL`** (`middleware/redireccionDominio.js`): modo redirección para el
+  servicio viejo de Render. Todo va al mismo path en el dominio nuevo (301 GET/HEAD, 308 el
+  resto), salvo `/healthz` y el webhook de Mercado Pago; los schedulers no arrancan, para no
+  duplicar recordatorios ni controles contra la misma base.
+
 ### 2026-12-01 — Fase AD: obras sociales de Mendoza e importación de HC con progreso
 - **Catálogo:** se suman al catálogo global OSEP Mendoza (sigla OSEP), DAMSU, Andes Salud y Mutual
   Luz y Fuerza (sigla MUTUALYF), con backfill de los pacientes que las tenían como texto
