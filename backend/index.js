@@ -73,6 +73,16 @@ app.get('/healthz', (req, res) => {
     res.set('Cache-Control', 'no-store').json({ ok: true, uptime: Math.round(process.uptime()) });
 });
 
+// Modo redirección (REDIRECT_TO_URL): esta instancia solo redirige al dominio nuevo y no
+// corre schedulers. Lo usa el servicio viejo de Render tras la mudanza a medilu.com.ar.
+// Ver middleware/redireccionDominio.js.
+const { destino: destinoRedireccion, redireccionDominio } = require('./middleware/redireccionDominio');
+const REDIRECT_TO = destinoRedireccion();
+if (REDIRECT_TO) {
+    app.use(redireccionDominio(REDIRECT_TO));
+    console.log(`Modo redirección: todo va a ${REDIRECT_TO} (schedulers apagados).`);
+}
+
 // Helmet para las cabeceras de seguridad; la CSP la definimos aparte (abajo) para
 // declararla explícitamente (estricta para todo el sitio).
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -639,7 +649,7 @@ app.post('/internal/send-reminders', async (req, res) => {
 
 // Scheduler in-process: corre cada hora (solo si el mailer está configurado).
 // En hostings que duermen puede no dispararse; usar además el endpoint + cron externo.
-if (isMailerConfigured()) {
+if (!REDIRECT_TO && isMailerConfigured()) {
     setInterval(() => {
         sendUpcomingReminders().catch(e => console.error('Recordatorios (scheduler):', e.message));
     }, 60 * 60 * 1000);
@@ -677,7 +687,7 @@ app.post('/internal/control-suscripciones', async (req, res) => {
     }
 });
 
-if (require('./utils/mercadopago').configurado()) {
+if (!REDIRECT_TO && require('./utils/mercadopago').configurado()) {
     setTimeout(() => correrControl('arranque').catch(() => {}), 60 * 1000).unref();
     setInterval(() => correrControl('diario').catch(() => {}), 24 * 60 * 60 * 1000).unref();
     console.log('Control diario de suscripciones activo (al arrancar y cada 24 h).');
@@ -717,8 +727,10 @@ app.post('/internal/control-hc-solicitudes', async (req, res) => {
     }
 });
 
-setTimeout(() => correrControlHc('arranque').catch(() => {}), 30 * 1000).unref();
-setInterval(() => correrControlHc('cada hora').catch(() => {}), 60 * 60 * 1000).unref();
+if (!REDIRECT_TO) {
+    setTimeout(() => correrControlHc('arranque').catch(() => {}), 30 * 1000).unref();
+    setInterval(() => correrControlHc('cada hora').catch(() => {}), 60 * 60 * 1000).unref();
+}
 
 // ---------------------------------------------------------------------------
 // Fallback del SPA (solo producción)
