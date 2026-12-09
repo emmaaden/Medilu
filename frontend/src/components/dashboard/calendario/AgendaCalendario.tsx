@@ -45,6 +45,7 @@ import {
   formatFecha,
   formatDiaMes,
   formatFechaHora,
+  formatRangoBloqueo,
   formatMesAnio,
   hoyAR,
   inicioMes,
@@ -481,8 +482,7 @@ export function AgendaCalendario({
           </DialogHeader>
           {bloqueoSel && (
             <p className="text-sm text-muted-foreground">
-              Desde {formatFechaHora(bloqueoSel.inicio)} hasta{" "}
-              {formatFechaHora(bloqueoSel.fin)} hs.
+              {formatRangoBloqueo(bloqueoSel.inicio, bloqueoSel.fin)}
             </p>
           )}
           <DialogFooter>

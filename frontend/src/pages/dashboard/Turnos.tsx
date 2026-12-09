@@ -24,6 +24,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { Switch } from "@/components/ui/switch"
+import { Label } from "@/components/ui/label"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -46,7 +48,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog"
 import { api, ApiError } from "@/lib/api"
-import { formatFechaHora, instanteAR } from "@/lib/fecha"
+import { formatFechaHora, formatRangoBloqueo, hoyAR, instanteAR, sumarDias } from "@/lib/fecha"
 import { AgendaCalendario } from "@/components/dashboard/calendario/AgendaCalendario"
 import {
   CancelarTurnoDialog,
@@ -440,7 +442,7 @@ function BloqueosPanel({ profesionales }: { profesionales: Profesional[] }) {
                       </span>
                     </p>
                     <p className="mt-0.5 text-sm text-muted-foreground">
-                      {formatFechaHora(b.inicio)} → {formatFechaHora(b.fin)} hs
+                      {formatRangoBloqueo(b.inicio, b.fin)}
                     </p>
                     {b.motivo && (
                       <p className="mt-0.5 text-xs text-muted-foreground">
@@ -489,9 +491,11 @@ function NuevoBloqueoDialog({
   profesionales: Profesional[]
   onCreated: () => void
 }) {
-  const today = new Date().toISOString().split("T")[0]
+  const today = hoyAR()
   const [profId, setProfId] = useState("")
-  const [fecha, setFecha] = useState("")
+  const [fechaDesde, setFechaDesde] = useState("")
+  const [fechaHasta, setFechaHasta] = useState("")
+  const [todoElDia, setTodoElDia] = useState(false)
   const [horaInicio, setHoraInicio] = useState("")
   const [horaFin, setHoraFin] = useState("")
   const [motivo, setMotivo] = useState("")
@@ -499,7 +503,9 @@ function NuevoBloqueoDialog({
 
   function reset() {
     setProfId("")
-    setFecha("")
+    setFechaDesde("")
+    setFechaHasta("")
+    setTodoElDia(false)
     setHoraInicio("")
     setHoraFin("")
     setMotivo("")
@@ -515,22 +521,32 @@ function NuevoBloqueoDialog({
   )
 
   async function crear() {
-    if (!profId || !fecha || !horaInicio || !horaFin) {
-      toast.warning("Completá profesional, fecha y horario.")
+    const hasta = fechaHasta || fechaDesde
+    if (!profId || !fechaDesde || (!todoElDia && (!horaInicio || !horaFin))) {
+      toast.warning(
+        todoElDia ? "Completá profesional y fechas." : "Completá profesional, fechas y horario."
+      )
       return
     }
-    if (horaFin <= horaInicio) {
-      toast.warning("La hora de fin debe ser posterior a la de inicio.")
+    if (hasta < fechaDesde) {
+      toast.warning("La fecha de fin no puede ser anterior a la de inicio.")
       return
     }
-    const inicio = instanteAR(fecha, horaInicio).toISOString()
-    const fin = instanteAR(fecha, horaFin).toISOString()
+    // Días enteros: de las 00:00 del primer día a las 00:00 del día siguiente al último.
+    const inicio = instanteAR(fechaDesde, todoElDia ? "00:00" : horaInicio)
+    const fin = todoElDia
+      ? instanteAR(sumarDias(hasta, 1), "00:00")
+      : instanteAR(hasta, horaFin)
+    if (fin <= inicio) {
+      toast.warning("El fin del bloqueo debe ser posterior al inicio.")
+      return
+    }
     setSubmitting(true)
     try {
       await api.post("/staff/bloqueos", {
         profId,
-        inicio,
-        fin,
+        inicio: inicio.toISOString(),
+        fin: fin.toISOString(),
         motivo: motivo.trim() || undefined,
       })
       toast.success("Bloqueo creado.")
@@ -558,7 +574,8 @@ function NuevoBloqueoDialog({
         <DialogHeader>
           <DialogTitle>Nuevo bloqueo</DialogTitle>
           <DialogDescription>
-            Elegí el profesional y la franja que querés bloquear.
+            Elegí el profesional y las fechas que querés bloquear: en esa franja
+            nadie puede reservar turno online.
           </DialogDescription>
         </DialogHeader>
 
@@ -575,37 +592,73 @@ function NuevoBloqueoDialog({
             />
           </Field>
 
-          <Field label="Fecha" htmlFor="bfecha" required>
-            <Input
-              id="bfecha"
-              type="date"
-              min={today}
-              className="h-10"
-              value={fecha}
-              onChange={(e) => setFecha(e.target.value)}
+          <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
+            <div className="space-y-0.5">
+              <Label htmlFor="btodo">Todo el día</Label>
+              <p id="btodo-hint" className="text-xs text-muted-foreground">
+                Para vacaciones, licencias o congresos de uno o varios días.
+              </p>
+            </div>
+            <Switch
+              id="btodo"
+              aria-describedby="btodo-hint"
+              checked={todoElDia}
+              onCheckedChange={setTodoElDia}
             />
-          </Field>
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Desde" htmlFor="bini" required>
+            <Field label="Desde el día" htmlFor="bfecha" required>
               <Input
-                id="bini"
-                type="time"
+                id="bfecha"
+                type="date"
+                min={today}
                 className="h-10"
-                value={horaInicio}
-                onChange={(e) => setHoraInicio(e.target.value)}
+                value={fechaDesde}
+                onChange={(e) => {
+                  const v = e.target.value
+                  setFechaDesde(v)
+                  if (!fechaHasta || fechaHasta < v) setFechaHasta(v)
+                }}
               />
             </Field>
-            <Field label="Hasta" htmlFor="bfin" required>
+            {!todoElDia && (
+              <Field label="Hora de inicio" htmlFor="bini" required>
+                <Input
+                  id="bini"
+                  type="time"
+                  className="h-10"
+                  value={horaInicio}
+                  onChange={(e) => setHoraInicio(e.target.value)}
+                />
+              </Field>
+            )}
+            <Field label="Hasta el día" htmlFor="bfechafin" required>
               <Input
-                id="bfin"
-                type="time"
+                id="bfechafin"
+                type="date"
+                min={fechaDesde || today}
                 className="h-10"
-                value={horaFin}
-                onChange={(e) => setHoraFin(e.target.value)}
+                value={fechaHasta}
+                onChange={(e) => setFechaHasta(e.target.value)}
               />
             </Field>
+            {!todoElDia && (
+              <Field label="Hora de fin" htmlFor="bfin" required>
+                <Input
+                  id="bfin"
+                  type="time"
+                  className="h-10"
+                  value={horaFin}
+                  onChange={(e) => setHoraFin(e.target.value)}
+                />
+              </Field>
+            )}
           </div>
+          <p className="text-xs text-muted-foreground">
+            Los turnos que ya estén reservados en esas fechas no se cancelan: revisalos en la
+            agenda.
+          </p>
 
           <Field label="Motivo" htmlFor="bmotivo" hint="Opcional.">
             <Textarea

@@ -322,7 +322,7 @@ export const CONOCIMIENTO: Entrada[] = [
   {
     id: "bloqueos",
     pregunta: "¿Cómo bloqueo días por vacaciones?",
-    respuesta: "En Turnos → Bloqueos tocá «Nuevo bloqueo» y elegí el rango: en esas fechas no se pueden reservar turnos.",
+    respuesta: "En Turnos → Bloqueos tocá «Nuevo bloqueo», activá «Todo el día» y elegí desde qué día hasta qué día: en esas fechas no se pueden reservar turnos.",
     enlace: { to: "/dashboard/turnos?tab=bloqueos", label: "Ir a Bloqueos" },
     perfiles: AGENDA,
     claves: ["bloqueo", "bloquear", "vacaciones", "feriado", "no atiendo", "licencia", "cerrar agenda", "dia libre", "congreso"],
