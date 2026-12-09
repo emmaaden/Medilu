@@ -365,4 +365,16 @@ perfil = (f'<!doctype html><html><head><meta charset="utf-8"><style>*{{margin:0}
           f'body{{background:oklch(0.48 0.14 256);display:grid;place-items:center}}svg{{width:500px;height:500px}}</style></head><body>'
           f'{ISOTIPO.format(cls="", mod="oklch(0.985 0.005 240)", dot="oklch(0.781 0.121 190)")}</body></html>')
 shot(perfil, ROOT / "foto-perfil.png", 1080, 1080)
+
+# Foto de perfil navideña: el mismo gorro que frontend/public/favicon-navidad.svg, sobre el punto turquesa.
+GORRO = ('<g transform="translate(50 5) rotate(-10) scale(.85)">'
+         '<path fill="#D7263D" d="M-12 -3C-12 -12 -6 -18 2 -18C9 -18 15 -15 18 -10L15 -8C13 -10 11 -11 10 -11C11 -8 12 -6 12 -3Z"/>'
+         '<rect x="-14" y="-2.8" width="28" height="8" rx="4" fill="#16233B" opacity=".18"/>'
+         '<rect x="-14" y="-4" width="28" height="8" rx="4" fill="#fff"/><circle cx="18" cy="-10" r="4.5" fill="#fff"/></g>')
+iso_navidad = (ISOTIPO.format(cls="", mod="oklch(0.985 0.005 240)", dot="oklch(0.781 0.121 190)")
+               .replace('viewBox="0 0 64 64"', 'viewBox="-4 -12 76 76"').replace("</svg>", GORRO + "</svg>"))
+perfil_navidad = (f'<!doctype html><html><head><meta charset="utf-8"><style>*{{margin:0}}html,body{{width:1080px;height:1080px;overflow:hidden}}'
+                  f'body{{background:oklch(0.48 0.14 256);display:grid;place-items:center}}svg{{width:590px;height:590px}}</style></head><body>'
+                  f'{iso_navidad}</body></html>')
+shot(perfil_navidad, ROOT / "foto-perfil-navidad.png", 1080, 1080)
 print("ok")
