@@ -11,6 +11,7 @@ Reels (ver REELS):     medilu-video  video ilustrativo fijado (semana 1, por def
                        reel-turno    «turno a las 23:14» (semana 2)
                        reel-vacaciones «te vas de vacaciones en enero» (diciembre)
                        reel-sin-llamar «3 cosas que tu paciente hace sin llamarte» (diciembre)
+                       reel-lu       «Conocé a Lu» (diciembre)
 Salida:                el MP4, la portada y el guion de ese reel, en esta carpeta.
 """
 import asyncio, html, json, pathlib, re, subprocess, sys
@@ -348,8 +349,72 @@ ESCENAS_SIN_LLAMAR = [
         <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
 ]
 
+def lu_chat(pregunta, respuesta, boton, d_preg, d_resp, d_boton, icono="arrow-right", boton_izq=None):
+    """Ventana del chat de Lu (como en Lu.tsx): encabezado, pregunta del usuario, respuesta y botón."""
+    izq = icon(boton_izq) if boton_izq else ""
+    der = "" if boton_izq else icon(icono)
+    return f"""
+        <div class="a rise card luchat" style="--d:0s">
+          <div class="lu-head">{lu_avatar("lu-av sm")}<div><b>Lu</b><span>Te ayudo a encontrar lo que buscás</span></div></div>
+          <div class="lu-body">
+            <div class="a rise bub me" style="--d:{d_preg}s">{pregunta}</div>
+            <div class="a rise lu-row" style="--d:{d_resp}s">{lu_avatar("lu-av xs")}<div class="bub lu">{respuesta}
+              <div class="a pop lu-btn" style="--d:{d_boton}s">{izq}{boton}{der}</div></div></div>
+          </div>
+        </div>"""
+
+
+# Diciembre · «Conocé a Lu»: preguntas y respuestas reales de frontend/src/lib/lu/conocimiento.ts.
+ESCENAS_LU = [
+    dict(dark=True, vo=[C("¿Te perdés en un sistema nuevo?"), C("En Medilu, le preguntás a Lu.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{lu_avatar("lu-av hero")}</div>
+        <h1 class="a rise center bal" style="--d:{c[0] + .2}s">¿Te perdés en un sistema nuevo?</h1>
+        <div class="a pop kw" style="--d:{c[1] + .6}s">Preguntale a Lu</div>"""),
+
+    dict(vo=[C("Lu es la asistente de la app:"), C("le preguntás dónde está algo"), C("y te lleva a esa pantalla.")],
+         html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Conocé a Lu</div>
+        <div class="a rise card luchat" style="--d:.1s">
+          <div class="lu-head">{lu_avatar("lu-av sm")}<div><b>Lu</b><span>Te ayudo a encontrar lo que buscás</span></div></div>
+          <div class="lu-body">
+            <div class="a rise lu-row" style="--d:{c[0] + .4}s">{lu_avatar("lu-av xs")}<div class="bub lu">¡Hola! Soy Lu. Preguntame dónde está algo o cómo se hace.</div></div>
+            <div class="chips">
+              {"".join(f'<span class="a pop pill" style="--d:{c[1] + .2 + i * .25:.2f}s">{t}</span>' for i, t in enumerate(
+                  ["¿Cómo cargo mis horarios?", "¿Cómo hago un certificado?", "¿Dónde veo la agenda?"]))}
+            </div>
+          </div>
+        </div>
+        <div class="a pop lu-fab" style="--d:{c[2]}s">{lu_avatar("lu-av xs")} ¿Te ayudo?</div>"""),
+
+    dict(vo=[C("«¿Cómo cargo mis horarios?»", "¿Cómo cargo mis horarios?"), C("Te dice dónde"), C("y te lleva con un botón.")],
+         html=lambda c: lu_chat("¿Cómo cargo mis horarios de atención?",
+                                "En Configuración → Horarios definís los días y franjas en que atendés. Con eso se arma tu agenda para turnos online.",
+                                "Ir a mis horarios", 0, c[1], c[2] + .3)),
+
+    dict(vo=[C("«¿Puedo dictar la consulta?»", "¿Puedo dictar la consulta?"), C("Sí: tocás el micrófono, hablás"),
+             C("y el texto se escribe solo.")],
+         html=lambda c: lu_chat("¿Puedo dictar la consulta por voz?",
+                                "Sí: en Registro clínico cada campo de la consulta tiene un micrófono. Tocalo, hablá y el texto se escribe solo.",
+                                "Ir a Registro clínico", 0, c[1], c[2] + .3)),
+
+    dict(vo=[C("«¿Y si quiero hablar con una persona?»", "¿Y si quiero hablar con una persona?"),
+             C("Lu te pasa con el equipo por WhatsApp.")],
+         html=lambda c: lu_chat("Quiero hablar con una persona",
+                                "Escribile al equipo de Medilu por WhatsApp desde «Ayuda». Te responde una persona.",
+                                "Hablar con una persona", 0, c[1], c[1] + 1.2, boton_izq="life-buoy")),
+
+    dict(dark=True, vo=[C("Medilu."), C("Tu consultorio entero, en una app.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{iso("hero-iso sm", True)}</div>
+        <div class="a rise wordmark" style="--d:{c[0]}s">Medi<span>lu</span></div>
+        <p class="a rise center" style="--d:{c[1]}s">Tu consultorio entero, en una app</p>
+        <div class="a pop kw" style="--d:{c[1] + 1.4}s">Escribinos PRUEBA</div>
+        <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
+]
+
 # nombre → escenas, archivos de salida y escena de la portada
 REELS = {
+    "reel-lu": dict(escenas=ESCENAS_LU, mp4="reel-lu.mp4", portada="reel-lu-portada.png",
+                    guion="reel-lu-guion.txt", escena_portada=0),
     "reel-sin-llamar": dict(escenas=ESCENAS_SIN_LLAMAR, mp4="reel-sin-llamar.mp4", portada="reel-sin-llamar-portada.png",
                             guion="reel-sin-llamar-guion.txt", escena_portada=1),
     "reel-vacaciones": dict(escenas=ESCENAS_VACACIONES, mp4="reel-vacaciones.mp4", portada="reel-vacaciones-portada.png",
@@ -522,6 +587,24 @@ p {{ font-size: 48px; line-height: 1.3; }}
 .bloq span {{ font-size: 38px; color: var(--muted); }}
 .days span.off {{ text-decoration: line-through; opacity: .45; }}
 p.small {{ font-size: 38px; opacity: .85; }}
+/* Reel «Conocé a Lu» */
+.lu-av.hero {{ width: 300px; height: 300px; }}
+.lu-av.sm {{ width: 92px; height: 92px; }}
+.lu-av.xs {{ width: 72px; height: 72px; }}
+.luchat {{ width: 100%; overflow: hidden; padding: 0; }}
+.lu-head {{ display: flex; align-items: center; gap: 24px; padding: 28px 36px; background: var(--primary); color: var(--on-primary); }}
+.lu-head .lu-av circle:first-child {{ fill: var(--on-primary); }}
+.lu-head .lu-av g {{ fill: oklch(0.48 0.14 256 / .2); }}
+.lu-head b {{ display: block; font-size: 44px; }}
+.lu-head span {{ font-size: 30px; opacity: .8; }}
+.lu-body {{ display: grid; gap: 30px; padding: 40px 36px 44px; }}
+.lu-body .bub {{ font-size: 40px; }}
+.bub.lu {{ background: var(--accent); border-color: transparent; box-shadow: none; }}
+.lu-btn {{ display: flex; width: fit-content; align-items: center; gap: 14px; margin-top: 24px; padding: 18px 30px; border-radius: 20px;
+  background: var(--card); border: 3px solid var(--border); font-size: 34px; font-weight: 600; color: var(--fg); }}
+.lu-btn svg {{ width: 38px; height: 38px; }}
+.lu-fab {{ display: inline-flex; align-items: center; gap: 18px; padding: 18px 40px 18px 18px; border-radius: 999px;
+  background: var(--primary); color: var(--on-primary); font-size: 40px; font-weight: 600; box-shadow: 0 24px 50px -24px oklch(0.3 0.08 256 / .7); }}
 /* Reel «3 cosas sin llamarte» */
 .calls {{ display: grid; gap: 26px; justify-items: center; }}
 .dark .pill {{ background: var(--on-primary); }}
