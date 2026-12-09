@@ -13,6 +13,7 @@ Reels (ver REELS):     medilu-video  video ilustrativo fijado (semana 1, por def
                        reel-sin-llamar «3 cosas que tu paciente hace sin llamarte» (diciembre)
                        reel-lu       «Conocé a Lu» (diciembre)
                        reel-certificado «El certificado en 30 segundos» (diciembre)
+                       reel-mito     «Mito: si dejo de pagar pierdo todo» (diciembre)
 Salida:                el MP4, la portada y el guion de ese reel, en esta carpeta.
 """
 import asyncio, html, json, pathlib, re, subprocess, sys
@@ -469,8 +470,58 @@ ESCENAS_CERT = [
         <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
 ]
 
+# Diciembre · «Mito: si dejo de pagar pierdo todo»: backend/middleware/plan.js (soloLectura) y Términos §plan.
+ESCENAS_MITO = [
+    dict(dark=True, vo=[C("«Si dejo de pagar, pierdo todas mis historias clínicas.»",
+                          "Si dejo de pagar, pierdo todas mis historias clínicas."), C("Mito.")], html=lambda c: f"""
+        <h1 class="a rise center bal" style="--d:0s">«Si dejo de pagar, pierdo todas mis historias clínicas»</h1>
+        <div class="a stamp mito" style="--d:{c[1]}s">MITO</div>"""),
+
+    dict(vo=[C("En Medilu, si terminás la prueba y no contratás,"), C("no se borra nada.")], html=lambda c: f"""
+        <div class="a rise card big-card" style="--d:0s">
+          <div class="mail-t">{icon("folder-open")} Tus datos</div>
+          {"".join(f'<div class="a rise dato" style="--d:{.3 + i * .2:.2f}s">{icon(ic)}<b>{t}</b></div>' for i, (ic, t) in enumerate(
+              [("file-heart", "Historias clínicas"), ("calendar-days", "Turnos"), ("file-text", "Certificados"), ("folder-open", "Estudios")]))}
+        </div>
+        <div class="a pop okline" style="--d:{c[1]}s">{icon("shield-check")} No se borra nada</div>"""),
+
+    dict(vo=[C("La clínica queda en solo lectura:"), C("ves todo y lo exportás cuando quieras.")], html=lambda c: f"""
+        <div class="a rise aviso" style="--d:0s">{icon("eye")}<span>La clínica está en solo lectura: podés ver y exportar los datos.</span></div>
+        <div class="a rise card big-card" style="--d:{c[1]}s">
+          <div class="mail-t">{icon("download")} Exportar</div>
+          <p class="muted">Todas las historias clínicas de la clínica, en un archivo.</p>
+          <div class="a pop btn-p" style="--d:{c[1] + 1}s">{icon("download")} Exportar todo</div>
+        </div>"""),
+
+    dict(vo=[C("Lo que se pausa es cargar datos nuevos"), C("y recibir turnos online.")], html=lambda c: f"""
+        <div class="a rise kicker" style="--d:0s">Lo único que se pausa</div>
+        <div class="steps">
+          <div class="a slideL card step" style="--d:{c[0] + .2}s"><i class="pausa">{icon("pause")}</i><div><b>Cargar datos nuevos</b><span>Consultas, pacientes, certificados</span></div></div>
+          <div class="a slideL card step" style="--d:{c[1]}s"><i class="pausa">{icon("pause")}</i><div><b>Turnos online</b><span>Hasta que contrates un plan</span></div></div>
+        </div>"""),
+
+    dict(vo=[C("Y exportar las historias clínicas"), C("nunca depende del plan.")], html=lambda c: f"""
+        <div class="a pop ring-ic" style="--d:0s">{icon("shield-check")}</div>
+        <h2 class="a rise center bal" style="--d:{c[0]}s">Exportar las historias clínicas</h2>
+        <div class="a pop nunca" style="--d:{c[1]}s">nunca depende del plan</div>"""),
+
+    dict(vo=[C("Si después contratás,"), C("seguís donde lo dejaste.")], html=lambda c: f"""
+        <div class="a pop pill big turno" style="--d:{c[0]}s">{icon("circle-check")} Plan activo</div>
+        <h2 class="a rise center bal" style="--d:{c[1]}s">Seguís donde lo dejaste</h2>
+        <p class="a rise center muted" style="--d:{c[1] + .5}s">Con todos tus pacientes y sus historias</p>"""),
+
+    dict(dark=True, vo=[C("Medilu."), C("Tu consultorio entero, en una app.")], html=lambda c: f"""
+        <div class="a pop" style="--d:0s">{iso("hero-iso sm", True)}</div>
+        <div class="a rise wordmark" style="--d:{c[0]}s">Medi<span>lu</span></div>
+        <p class="a rise center" style="--d:{c[1]}s">Tu consultorio entero, en una app</p>
+        <div class="a pop kw" style="--d:{c[1] + 1.4}s">Escribinos PRUEBA</div>
+        <p class="a rise center small" style="--d:{c[1] + 1.8}s">por mensaje privado · {DIAS_PRUEBA} días gratis, sin tarjeta</p>"""),
+]
+
 # nombre → escenas, archivos de salida y escena de la portada
 REELS = {
+    "reel-mito": dict(escenas=ESCENAS_MITO, mp4="reel-mito.mp4", portada="reel-mito-portada.png",
+                      guion="reel-mito-guion.txt", escena_portada=0),
     "reel-certificado": dict(escenas=ESCENAS_CERT, mp4="reel-certificado.mp4", portada="reel-certificado-portada.png",
                              guion="reel-certificado-guion.txt", escena_portada=0),
     "reel-lu": dict(escenas=ESCENAS_LU, mp4="reel-lu.mp4", portada="reel-lu-portada.png",
@@ -647,6 +698,17 @@ p {{ font-size: 48px; line-height: 1.3; }}
 .bloq span {{ font-size: 38px; color: var(--muted); }}
 .days span.off {{ text-decoration: line-through; opacity: .45; }}
 p.small {{ font-size: 38px; opacity: .85; }}
+/* Reel «Mito» */
+.mito {{ padding: 20px 70px; border: 12px solid oklch(0.68 0.19 25); border-radius: 30px; color: oklch(0.8 0.15 25);
+  font-size: 150px; font-weight: 800; letter-spacing: .06em; }}
+.dato {{ display: flex; align-items: center; gap: 24px; padding: 22px 28px; border-radius: 22px; background: var(--accent); font-size: 42px; }}
+.dato svg {{ width: 52px; height: 52px; color: var(--primary); }}
+.aviso {{ display: flex; align-items: flex-start; gap: 22px; width: 100%; padding: 30px 34px; border-radius: 28px;
+  background: oklch(0.96 0.05 85); color: oklch(0.42 0.09 70); font-size: 40px; line-height: 1.3; font-weight: 500; }}
+.aviso svg {{ width: 52px; height: 52px; flex: none; margin-top: 2px; }}
+.step i.pausa {{ background: var(--accent); color: var(--primary); }}
+.step i.pausa svg {{ width: 60px; height: 60px; }}
+.nunca {{ padding: 26px 50px; border-radius: 30px; background: var(--primary); color: var(--on-primary); font-size: 62px; font-weight: 700; text-align: center; }}
 /* Reel «El certificado en 30 segundos» */
 .search {{ display: flex; align-items: center; gap: 22px; padding: 28px 32px; border-radius: 26px; border: 3px solid var(--border); font-size: 46px; }}
 .search svg {{ width: 52px; height: 52px; color: var(--muted); }}

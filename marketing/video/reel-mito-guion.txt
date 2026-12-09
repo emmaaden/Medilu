@@ -1,0 +1,9 @@
+[  0.0s] «Si dejo de pagar, pierdo todas mis historias clínicas.» Mito.
+[  6.2s] En Medilu, si terminás la prueba y no contratás, no se borra nada.
+[ 12.0s] La clínica queda en solo lectura: ves todo y lo exportás cuando quieras.
+[ 17.8s] Lo que se pausa es cargar datos nuevos y recibir turnos online.
+[ 22.8s] Y exportar las historias clínicas nunca depende del plan.
+[ 27.4s] Si después contratás, seguís donde lo dejaste.
+[ 31.8s] Medilu. Tu consultorio entero, en una app.
+
+Duración: 38.7 s · Voz: es-UY-ValentinaNeural
