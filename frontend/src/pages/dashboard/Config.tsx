@@ -21,7 +21,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Field } from "@/components/form/Field"
-import { SelectField } from "@/components/form/SelectField"
 import { Container } from "@/components/site/Section"
 import {
   Dialog,
@@ -36,6 +35,8 @@ import { useAuth } from "@/contexts/AuthContext"
 import { useTabUrl } from "@/hooks/useTabUrl"
 import { SkeletonTabla } from "@/components/site/Skeletons"
 import { PerfilProfesionalContenido } from "@/components/site/PerfilProfesional"
+import { normalizar } from "@/lib/texto"
+import { cn } from "cn"
 
 type Datos = {
   nombre?: string
@@ -592,6 +593,23 @@ function SaveRow({
 }
 
 /* --------------------------- Horarios --------------------------- */
+const hhmm = (t: string) => String(t || "").slice(0, 5)
+const DIAS_CORTOS: Record<string, string> = {
+  Lunes: "Lun",
+  Martes: "Mar",
+  Miércoles: "Mié",
+  Jueves: "Jue",
+  Viernes: "Vie",
+  Sábado: "Sáb",
+  Domingo: "Dom",
+}
+const LUN_A_VIE = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
+
+/** Día canónico ("Miércoles") de lo guardado en la base, aunque venga sin tilde o en minúsculas. */
+function diaCanonico(d: string) {
+  return DIAS.find((x) => normalizar(x.value) === normalizar(d.trim()))?.value ?? d
+}
+
 function HorariosEditor({ idRole }: { idRole: number }) {
   // Fase U: cada clínica tiene sus horarios; se editan los de la clínica activa.
   const { user } = useAuth()
@@ -601,12 +619,16 @@ function HorariosEditor({ idRole }: { idRole: number }) {
       : undefined
   const [horarios, setHorarios] = useState<Horario[]>([])
   const [loading, setLoading] = useState(true)
+  // Alta/edición en un diálogo, así siempre queda a la vista (antes el formulario
+  // aparecía debajo de la tabla y con varios horarios no se veía).
   const [editId, setEditId] = useState<string | number | null>(null)
   const [showForm, setShowForm] = useState(false)
-  const [dia, setDia] = useState("")
+  const [dias, setDias] = useState<string[]>([])
   const [startHour, setStartHour] = useState("")
   const [endHour, setEndHour] = useState("")
+  const [intentoGuardar, setIntentoGuardar] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [aBorrar, setABorrar] = useState<Horario | null>(null)
 
   function cargar() {
     setLoading(true)
@@ -622,60 +644,134 @@ function HorariosEditor({ idRole }: { idRole: number }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idRole])
 
-  function nuevo() {
+  // Franjas agrupadas por día de la semana, ordenadas por hora de inicio.
+  const porDia = new Map<string, Horario[]>(DIAS.map((d) => [d.value, []]))
+  for (const h of horarios) {
+    const d = diaCanonico(h.dia)
+    if (!porDia.has(d)) porDia.set(d, [])
+    porDia.get(d)!.push(h)
+  }
+  for (const lista of porDia.values()) {
+    lista.sort((a, b) => hhmm(a.horario_inicio).localeCompare(hhmm(b.horario_inicio)))
+  }
+  const diasConHorario = [...porDia.values()].filter((l) => l.length).length
+
+  function nuevo(dia?: string) {
     setEditId(null)
-    setDia("")
+    setDias(dia ? [dia] : [])
     setStartHour("")
     setEndHour("")
+    setIntentoGuardar(false)
     setShowForm(true)
   }
   function editar(h: Horario) {
     setEditId(h.id)
-    setDia(h.dia)
-    setStartHour(h.horario_inicio)
-    setEndHour(h.horario_fin)
+    setDias([diaCanonico(h.dia)])
+    setStartHour(hhmm(h.horario_inicio))
+    setEndHour(hhmm(h.horario_fin))
+    setIntentoGuardar(false)
     setShowForm(true)
   }
 
-  async function guardar(e: React.FormEvent) {
-    e.preventDefault()
-    if (!dia || !startHour || !endHour) {
-      toast.warning("Completá día, inicio y fin.")
+  function toggleDia(d: string) {
+    if (editId) {
+      setDias([d]) // una franja existente pertenece a un solo día
       return
     }
+    setDias((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d]))
+  }
+
+  // Validación en vivo (se muestra recién al intentar guardar o cuando ya hay datos).
+  const errorDias = !dias.length ? "Elegí al menos un día." : ""
+  const errorHoras =
+    !startHour || !endHour
+      ? "Completá la hora de inicio y de fin."
+      : endHour <= startHour
+        ? "La hora de fin tiene que ser posterior a la de inicio."
+        : ""
+  const solapes =
+    startHour && endHour && endHour > startHour
+      ? dias.flatMap((d) =>
+          (porDia.get(d) ?? [])
+            .filter(
+              (h) =>
+                h.id !== editId &&
+                hhmm(h.horario_inicio) < endHour &&
+                hhmm(h.horario_fin) > startHour
+            )
+            .map((h) => `${d} ${hhmm(h.horario_inicio)} a ${hhmm(h.horario_fin)}`)
+        )
+      : []
+  const errorSolape = solapes.length
+    ? `Se superpone con ${solapes.length === 1 ? "la franja" : "las franjas"}: ${solapes.join(", ")}.`
+    : ""
+  const formValido = !errorDias && !errorHoras && !errorSolape
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault()
+    setIntentoGuardar(true)
+    if (!formValido) return
     setSaving(true)
-    const url = editId ? "/hour/save-hours" : "/hour/insert-hours"
-    const body = editId
-      ? { id: editId, user_id: idRole, dia, startHour, endHour }
-      : { user_id: idRole, dia, startHour, endHour }
     try {
-      const r = await api.post<{ success?: boolean; message?: string; error?: string }>(
-        url,
-        body
-      )
-      if (r.success) {
-        toast.success(r.message || "Horario guardado")
-        setShowForm(false)
-        cargar()
+      if (editId) {
+        const r = await api.post<{ success?: boolean; message?: string; error?: string }>(
+          "/hour/save-hours",
+          { id: editId, user_id: idRole, dia: dias[0], startHour, endHour }
+        )
+        if (!r.success) throw new Error(r.error || "No se pudo guardar el horario.")
+        toast.success("Horario actualizado")
       } else {
-        toast.error(r.error || "No se pudo guardar el horario.")
+        // Un alta por día elegido (el backend guarda de a una franja).
+        const ordenados = DIAS.map((d) => d.value).filter((d) => dias.includes(d))
+        const fallidos: string[] = []
+        let ultimoError = ""
+        for (const dia of ordenados) {
+          try {
+            const r = await api.post<{ success?: boolean; error?: string }>(
+              "/hour/insert-hours",
+              { user_id: idRole, dia, startHour, endHour }
+            )
+            if (!r.success) throw new Error(r.error || "")
+          } catch (err) {
+            fallidos.push(dia)
+            ultimoError = err instanceof Error ? err.message : ""
+          }
+        }
+        const ok = ordenados.length - fallidos.length
+        if (fallidos.length) {
+          toast.error(
+            `No se pudo agregar en ${fallidos.join(", ")}.` + (ultimoError ? ` ${ultimoError}` : "")
+          )
+          if (ok) cargar()
+          setDias(fallidos) // deja abiertos solo los que fallaron, para reintentar
+          return
+        }
+        toast.success(ok === 1 ? "Horario agregado" : `Horario agregado en ${ok} días`)
       }
+      setShowForm(false)
+      cargar()
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "No se pudo guardar el horario.")
+      toast.error(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : "No se pudo guardar el horario."
+      )
     } finally {
       setSaving(false)
     }
   }
 
-  async function borrar(id: string | number) {
+  async function borrar(h: Horario) {
     setSaving(true)
     try {
       const r = await api.post<{ success?: boolean; error?: string }>(
         "/hour/delete-hours",
-        { id, user_id: idRole }
+        { id: h.id, user_id: idRole }
       )
       if (r.success) {
         toast.success("Horario eliminado")
+        setABorrar(null)
+        setShowForm(false)
         cargar()
       } else {
         toast.error(r.error || "No se pudo eliminar.")
@@ -687,133 +783,256 @@ function HorariosEditor({ idRole }: { idRole: number }) {
     }
   }
 
+  const horarioEditado = editId ? horarios.find((h) => h.id === editId) : undefined
+
   return (
     <div className="mt-4 space-y-4">
       <Card>
         <CardContent className="p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
               <h3 className="flex items-center gap-2 font-semibold">
                 <Clock className="size-5 text-primary" /> Horarios de atención
               </h3>
-              {clinicaActiva && (
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  En {clinicaActiva.nombre ?? "esta clínica"}. Cada clínica tiene sus propios horarios.
-                </p>
-              )}
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {clinicaActiva
+                  ? `En ${clinicaActiva.nombre ?? "esta clínica"}. Cada clínica tiene sus propios horarios. `
+                  : ""}
+                Tocá una franja para cambiarla. Podés tener más de una por día (por ejemplo,
+                mañana y tarde).
+              </p>
             </div>
-            <Button size="sm" onClick={nuevo}>
-              <Plus /> Agregar
+            <Button size="sm" onClick={() => nuevo()}>
+              <Plus /> Agregar horario
             </Button>
           </div>
 
           {loading ? (
-            <SkeletonTabla filas={3} />
-          ) : horarios.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-border text-left text-muted-foreground">
-                    <th className="py-2 font-medium">Día</th>
-                    <th className="py-2 font-medium">Inicio</th>
-                    <th className="py-2 font-medium">Fin</th>
-                    <th className="py-2 text-right font-medium">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {horarios.map((h) => (
-                    <tr key={h.id} className="border-b border-border/60">
-                      <td className="py-2.5">{h.dia}</td>
-                      <td className="py-2.5">{h.horario_inicio}</td>
-                      <td className="py-2.5">{h.horario_fin}</td>
-                      <td className="py-2.5">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="icon-sm"
-                            aria-label="Editar"
-                            onClick={() => editar(h)}
-                          >
-                            <Pencil />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="icon-sm"
-                            aria-label="Borrar"
-                            onClick={() => borrar(h.id)}
-                            disabled={saving}
-                          >
-                            <Trash2 />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <SkeletonTabla filas={7} />
           ) : (
-            <p className="py-4 text-sm text-muted-foreground">
-              No hay horarios cargados.
-            </p>
+            <>
+              {!diasConHorario && (
+                <div className="mb-3 rounded-lg border border-dashed border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+                  Todavía no cargaste horarios. Sin horarios los pacientes no pueden sacar
+                  turno online con vos: empezá tocando <span className="font-medium text-foreground">Agregar</span> en
+                  un día, o <span className="font-medium text-foreground">Agregar horario</span> para cargar
+                  varios días juntos.
+                </div>
+              )}
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {[...porDia.entries()].map(([dia, franjas]) => (
+                  <li
+                    key={dia}
+                    className="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:gap-4"
+                  >
+                    <span
+                      className={cn(
+                        "w-24 shrink-0 text-sm font-medium",
+                        !franjas.length && "text-muted-foreground"
+                      )}
+                    >
+                      {dia}
+                    </span>
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      {franjas.length ? (
+                        franjas.map((h) => (
+                          <span
+                            key={h.id}
+                            className="inline-flex items-center rounded-lg border border-primary/30 bg-primary/5"
+                          >
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="rounded-r-none font-medium tabular-nums text-primary hover:bg-primary/10 hover:text-primary"
+                              aria-label={`Editar ${dia} de ${hhmm(h.horario_inicio)} a ${hhmm(h.horario_fin)}`}
+                              onClick={() => editar(h)}
+                            >
+                              {hhmm(h.horario_inicio)} – {hhmm(h.horario_fin)}
+                              <Pencil className="opacity-60" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="rounded-l-none border-l border-primary/20 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                              aria-label={`Eliminar ${dia} de ${hhmm(h.horario_inicio)} a ${hhmm(h.horario_fin)}`}
+                              onClick={() => setABorrar(h)}
+                            >
+                              <Trash2 />
+                            </Button>
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-sm text-muted-foreground">No atendés</span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="border-dashed"
+                        onClick={() => nuevo(dia)}
+                        aria-label={`Agregar horario el ${dia}`}
+                      >
+                        <Plus /> Agregar
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </CardContent>
       </Card>
 
-      {showForm && (
-        <Card>
-          <CardContent className="p-5">
-            <h4 className="mb-4 font-semibold">
-              {editId ? "Editar horario" : "Nuevo horario"}
-            </h4>
-            <form
-              onSubmit={guardar}
-              className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_1fr_auto]"
-            >
-              <Field label="Día" htmlFor="dia">
-                <SelectField
-                  id="dia"
-                  value={dia}
-                  onValueChange={setDia}
-                  options={DIAS}
-                />
-              </Field>
-              <Field label="Inicio" htmlFor="startHour">
+      {/* Alta / edición */}
+      <Dialog open={showForm} onOpenChange={(o) => !saving && setShowForm(o)}>
+        <DialogContent>
+          <form onSubmit={guardar} className="grid gap-5">
+            <DialogHeader>
+              <DialogTitle>{editId ? "Editar horario" : "Agregar horario"}</DialogTitle>
+              <DialogDescription>
+                {editId
+                  ? "Cambiá el día o las horas de esta franja."
+                  : "Elegí uno o varios días y la franja en que atendés."}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="grid gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label>{editId ? "Día" : "Días"}</Label>
+                {!editId && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="h-auto px-0"
+                    onClick={() =>
+                      setDias((prev) =>
+                        LUN_A_VIE.every((d) => prev.includes(d)) ? [] : LUN_A_VIE
+                      )
+                    }
+                  >
+                    {LUN_A_VIE.every((d) => dias.includes(d)) ? "Quitar todos" : "Lunes a viernes"}
+                  </Button>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7" role="group" aria-label="Días">
+                {DIAS.map(({ value }) => {
+                  const activo = dias.includes(value)
+                  return (
+                    <Button
+                      key={value}
+                      type="button"
+                      variant={activo ? "default" : "outline"}
+                      size="sm"
+                      aria-pressed={activo}
+                      aria-label={value}
+                      onClick={() => toggleDia(value)}
+                    >
+                      {DIAS_CORTOS[value]}
+                    </Button>
+                  )
+                })}
+              </div>
+              {intentoGuardar && errorDias && (
+                <p role="alert" className="text-xs font-medium text-destructive">
+                  {errorDias}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <Field label="Desde" htmlFor="startHour">
                 <Input
                   id="startHour"
                   type="time"
                   value={startHour}
                   onChange={(e) => setStartHour(e.target.value)}
                   className="h-10"
+                  aria-invalid={intentoGuardar && !!errorHoras}
                 />
               </Field>
-              <Field label="Fin" htmlFor="endHour">
+              <Field label="Hasta" htmlFor="endHour">
                 <Input
                   id="endHour"
                   type="time"
                   value={endHour}
                   onChange={(e) => setEndHour(e.target.value)}
                   className="h-10"
+                  aria-invalid={(intentoGuardar || !!(startHour && endHour)) && !!errorHoras}
                 />
               </Field>
-              <div className="flex gap-2">
-                <Button type="submit" disabled={saving} size="lg">
-                  {saving ? <Loader2 className="animate-spin" /> : <Save />}
-                  Guardar
-                </Button>
+            </div>
+            {((intentoGuardar && errorHoras) ||
+              (startHour && endHour && errorHoras) ||
+              errorSolape) && (
+              <p role="alert" className="-mt-2 text-xs font-medium text-destructive">
+                {errorHoras || errorSolape}
+              </p>
+            )}
+
+            <DialogFooter className="sm:justify-between">
+              {horarioEditado ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="lg"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => {
+                    // Cierra la edición antes de confirmar: dos diálogos apilados confunden.
+                    setShowForm(false)
+                    setABorrar(horarioEditado)
+                  }}
+                  disabled={saving}
+                >
+                  <Trash2 /> Eliminar
+                </Button>
+              ) : (
+                <span className="hidden sm:block" />
+              )}
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <Button
+                  type="button"
+                  variant="outline"
                   onClick={() => setShowForm(false)}
+                  disabled={saving}
                 >
                   Cancelar
                 </Button>
+                <Button type="submit" disabled={saving}>
+                  {saving ? <Loader2 className="animate-spin" /> : <Save />}
+                  {editId
+                    ? "Guardar cambios"
+                    : dias.length > 1
+                      ? `Agregar en ${dias.length} días`
+                      : "Agregar"}
+                </Button>
               </div>
-            </form>
-          </CardContent>
-        </Card>
-      )}
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirmación de borrado */}
+      <Dialog open={!!aBorrar} onOpenChange={(o) => !o && !saving && setABorrar(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>¿Eliminar este horario?</DialogTitle>
+            <DialogDescription>
+              {aBorrar &&
+                `${diaCanonico(aBorrar.dia)} de ${hhmm(aBorrar.horario_inicio)} a ${hhmm(aBorrar.horario_fin)}. `}
+              Los turnos ya reservados no se cancelan, pero no se podrán sacar turnos nuevos en
+              esa franja.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setABorrar(null)} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={() => aBorrar && borrar(aBorrar)} disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" /> : <Trash2 />}
+              Eliminar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

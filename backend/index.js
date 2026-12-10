@@ -375,6 +375,8 @@ app.get('/api/user', async (req, res) => {
         // todavía (role null), el cliente muestra el selector de perfil.
         perfiles: u.perfiles || [],
         needsProfileSelection: !u.role && (u.perfiles || []).length > 1,
+        // Fase AJ: perfil de staff al que vuelve una cuenta que entró como paciente.
+        perfilStaff: u.perfilStaff || null,
         plan,
         // Fase L: equipo de la plataforma (activa planes y edita precios).
         esPlataforma: planes.esAdminPlataforma(u.email),

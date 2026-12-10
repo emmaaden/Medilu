@@ -14,3 +14,19 @@ export async function cambiarPerfil(perfil: Perfil): Promise<string> {
   if (perfil === "paciente") return "/mis-turnos"
   return res?.needsClinicSelection ? "/seleccionar-clinica" : "/dashboard"
 }
+
+/** Nombre del perfil de staff para los botones de "volver" (según el rol de la cuenta). */
+export const STAFF_LABEL: Record<string, string> = {
+  profesional: "Profesional",
+  recepcion: "Recepción",
+  auditor: "Auditoría",
+}
+
+/**
+ * Fase AJ: una cuenta del equipo sin ficha de paciente la crea (con sus datos de la
+ * cuenta, sin clínica) y entra como paciente. Si ya la tenía, solo cambia de perfil.
+ */
+export async function activarPerfilPaciente(): Promise<string> {
+  await api.post("/auth/perfil-paciente")
+  return "/mis-turnos"
+}

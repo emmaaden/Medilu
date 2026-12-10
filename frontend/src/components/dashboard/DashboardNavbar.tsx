@@ -70,6 +70,7 @@ import { VistaBanner } from "@/components/VistaBanner"
 import { VerComoDialog } from "@/components/VerComoDialog"
 import { ESTADO_LABEL, tieneFeature, type Feature } from "@/lib/planes"
 import { cambiarPerfil } from "@/lib/perfil"
+import { CambiarAPacienteDialog } from "@/components/CambiarAPacienteDialog"
 
 type NavItem = {
   to: string
@@ -178,6 +179,7 @@ export function DashboardNavbar() {
   const [unirse, setUnirse] = useState(false)
   const [consultorio, setConsultorio] = useState(false)
   const [verComo, setVerComo] = useState(false)
+  const [aPaciente, setAPaciente] = useState(false)
   const [hayMasAbajo, setHayMasAbajo] = useState(false)
 
   // Menú móvil: detecta si quedan enlaces por debajo del borde visible para mostrar el aviso.
@@ -231,7 +233,13 @@ export function DashboardNavbar() {
   }
 
   // Fase O: la cuenta también es paciente (en esta u otra clínica).
+  // Fase AJ: si todavía no lo es, primero activa su perfil de paciente (diálogo).
   async function entrarComoPaciente() {
+    if (!user?.perfiles?.includes("paciente")) {
+      setOpen(false)
+      setAPaciente(true)
+      return
+    }
     try {
       window.location.assign(await cambiarPerfil("paciente"))
     } catch {
@@ -377,9 +385,9 @@ export function DashboardNavbar() {
                     </Link>
                   </DropdownMenuItem>
                 )}
-                {user?.perfiles?.includes("paciente") && (
+                {(!user?.vista || user?.perfiles?.includes("paciente")) && (
                   <DropdownMenuItem onSelect={entrarComoPaciente}>
-                    <UserRound /> Entrar como paciente
+                    <UserRound /> Cambiar a perfil Paciente
                   </DropdownMenuItem>
                 )}
                 {user?.esPlataforma && (
@@ -499,9 +507,9 @@ export function DashboardNavbar() {
                           </Link>
                         </Button>
                       )}
-                      {user?.perfiles?.includes("paciente") && (
+                      {(!user?.vista || user?.perfiles?.includes("paciente")) && (
                         <Button variant="ghost" className="w-full justify-start" onClick={entrarComoPaciente}>
-                          <UserRound /> Entrar como paciente
+                          <UserRound /> Cambiar a perfil Paciente
                         </Button>
                       )}
                       {user?.esPlataforma && (
@@ -561,6 +569,8 @@ export function DashboardNavbar() {
           </Sheet>
         </div>
       </div>
+
+      <CambiarAPacienteDialog open={aPaciente} onOpenChange={setAPaciente} />
 
       <VerComoDialog open={verComo} onOpenChange={setVerComo} vista={user?.vista ?? null} />
 

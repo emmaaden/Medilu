@@ -25,6 +25,8 @@ router.post('/crear-consultorio', authLimiter, requireRole('profesional'), valid
 // Fase O — cuenta que es staff y además paciente: elegir (o cambiar) el perfil.
 router.get('/perfiles', requireAuth, authController.misPerfiles);
 router.post('/select-perfil', requireAuth, validate(schemas.auth.selectPerfil), authController.selectPerfil);
+// Fase AJ — una cuenta del equipo sin ficha de paciente activa su perfil de paciente.
+router.post('/perfil-paciente', authLimiter, requireAuth, authController.activarPerfilPaciente);
 
 // Recuperación de contraseña (envía el email de recuperación de Supabase).
 router.post('/forgot-password', authLimiter, validate(schemas.auth.forgotPassword), authController.forgotPassword);

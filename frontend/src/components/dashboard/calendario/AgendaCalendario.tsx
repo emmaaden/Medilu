@@ -50,6 +50,8 @@ import {
   hoyAR,
   inicioMes,
   inicioSemana,
+  nombreDia,
+  numeroDia,
   rangoISO,
   sumarDias,
   sumarMeses,
@@ -160,6 +162,20 @@ export function AgendaCalendario({
     )
     return utiles.length ? utiles : dias
   }, [vista, dias, horarios, turnos])
+
+  // Días de la semana que quedaron afuera, para avisarlo: si no, parece que falta un día.
+  const diasOcultos = useMemo(() => {
+    const ocultos = dias.filter((d) => !diasVisibles.includes(d))
+    if (!ocultos.length) return null
+    const nombres = ocultos.map(
+      (d) => `${nombreDia(d).slice(0, 3).toLowerCase()} ${numeroDia(d)}`
+    )
+    const lista =
+      nombres.length === 1
+        ? nombres[0]
+        : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`
+    return `No se muestran ${lista}: no hay horario de atención ni turnos.`
+  }, [dias, diasVisibles])
 
   function mover(paso: number) {
     if (vista === "mes") setAncla(sumarMeses(ancla, paso))
@@ -299,6 +315,12 @@ export function AgendaCalendario({
               <Loader2 className="size-4 animate-spin text-muted-foreground" />
             )}
           </div>
+          {profId && vista === "semana" && diasOcultos && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <CalendarOff className="size-3.5 shrink-0" aria-hidden />
+              {diasOcultos}
+            </p>
+          )}
         </CardContent>
       </Card>
 

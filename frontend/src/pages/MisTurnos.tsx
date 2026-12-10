@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/dialog"
 import { api, ApiError } from "@/lib/api"
 import { useUser } from "@/hooks/useUser"
-import { cambiarPerfil } from "@/lib/perfil"
+import { cambiarPerfil, STAFF_LABEL } from "@/lib/perfil"
 import { SkeletonTarjetas, PageSkeleton } from "@/components/site/Skeletons"
 
 type Turno = {
@@ -176,7 +176,7 @@ export default function MisTurnos() {
                 </Button>
                 {user.perfiles?.includes("staff") && (
                   <Button variant="outline" size="sm" onClick={irAlPanel}>
-                    <Stethoscope /> Ir a mi panel de trabajo
+                    <Stethoscope /> Cambiar a perfil {(user.perfilStaff && STAFF_LABEL[user.perfilStaff]) || "Profesional"}
                   </Button>
                 )}
                 <Button asChild size="sm" className="sm:ml-auto">
