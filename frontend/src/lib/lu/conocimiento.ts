@@ -278,7 +278,7 @@ export const CONOCIMIENTO: Entrada[] = [
     id: "horarios",
     pregunta: "¿Cómo cargo mis horarios de atención?",
     respuesta: "En Configuración → Horarios definís los días y franjas en que atendés. Con eso se arma tu agenda para turnos online.",
-    pasos: ["Entrá a Configuración.", "Abrí la pestaña Horarios.", "Agregá los días y las franjas y guardá."],
+    pasos: ["Entrá a Configuración.", "Abrí la pestaña Horarios.", "Tocá «Agregar» en el día que quieras (o «Agregar horario» para varios días juntos) y elegí desde y hasta qué hora.", "Para cambiar o borrar una franja, tocala."],
     enlace: { to: "/dashboard/config?tab=horarios", label: "Ir a mis horarios" },
     perfiles: STAFF,
     claves: ["horarios", "horario de atencion", "dias que atiendo", "disponibilidad", "agenda semanal", "franja horaria", "duracion del turno"],
