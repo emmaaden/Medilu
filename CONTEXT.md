@@ -96,6 +96,33 @@ que corresponde: `get-datos-prof` y avatars → `id`; `get-esp-prof`, `save-*` y
 
 ## 7. Changelog
 
+### 2026-12-09 — SEO: `<head>` por página desde el servidor y clínicas en el sitemap
+- **`utils/seoHead.js`:** el fallback del SPA ya no manda el `index.html` tal cual. Cada
+  página pública sale con su `<title>`, description, `canonical`, Open Graph y, en la home,
+  datos estructurados `Organization` y `WebSite`. Las rutas de cuenta y panel llevan
+  `noindex`, y las que el SPA no conoce responden **404** (antes eran un 200 «soft 404»).
+  Las `.html` viejas pasan a ser 301 del servidor (con su query).
+- **Clínicas:** `/turnos?clinica=<slug>` sale con «Turnos en <clínica> · Medilu», su
+  descripción y JSON-LD `MedicalClinic`, y entra al `sitemap.xml` (solo clínicas públicas:
+  activas, con suscripción vigente y turnos online prendidos; `utils/clinicasPublicas.js`,
+  cacheadas 5 min).
+- **Títulos en sintonía:** `PAGINAS` (seoHead.js) y `TITULOS` (A11y.tsx) tienen que coincidir;
+  `npm run check:seo` (backend) lo verifica junto con que toda ruta de `App.tsx` esté
+  clasificada.
+
+### 2026-12-09 — Producción en medilu.com.ar (Cloud Server propio) y redirección desde Render
+- **Por qué:** Render free bloquea la salida SMTP (puertos 25/465/587) desde el 26/09/2025;
+  todos los mails (confirmación de turno, recordatorios, accesos) fallaban con
+  `Connection timeout`. En el server nuevo el SMTP a Gmail por 587 funciona.
+- **Producción:** `https://medilu.com.ar` (nginx + Let's Encrypt → PM2 → Express, una sola
+  instancia por los schedulers in-process). `medilu.online`, `medilu.store` y los `www`
+  redirigen con 301 al dominio principal. Los archivos de deploy no se versionan (`deploy/`
+  está en `.gitignore`).
+- **`REDIRECT_TO_URL`** (`middleware/redireccionDominio.js`): modo redirección para el
+  servicio viejo de Render. Todo va al mismo path en el dominio nuevo (301 GET/HEAD, 308 el
+  resto), salvo `/healthz` y el webhook de Mercado Pago; los schedulers no arrancan, para no
+  duplicar recordatorios ni controles contra la misma base.
+
 ### 2026-12-01 — Fase AD: obras sociales de Mendoza e importación de HC con progreso
 - **Catálogo:** se suman al catálogo global OSEP Mendoza (sigla OSEP), DAMSU, Andes Salud y Mutual
   Luz y Fuerza (sigla MUTUALYF), con backfill de los pacientes que las tenían como texto

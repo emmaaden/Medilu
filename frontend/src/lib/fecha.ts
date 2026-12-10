@@ -180,6 +180,24 @@ export function formatDia(ymd: string): string {
   return formatFecha(`${ymd}T12:00:00${AR_OFFSET}`)
 }
 
+/**
+ * Franja de un bloqueo para mostrar. Un bloqueo de días enteros va de las 00:00 del
+ * primer día a las 00:00 del día siguiente al último:
+ * "4 de enero de 2027 → 17 de enero de 2027 · todo el día", "4 ene 2027, 9:00 → 12:00 hs".
+ */
+export function formatRangoBloqueo(inicio: string | Date, fin: string | Date): string {
+  if (minutosAR(inicio) === 0 && minutosAR(fin) === 0) {
+    const primero = ymdAR(inicio)
+    const ultimo = sumarDias(ymdAR(fin), -1)
+    return primero === ultimo
+      ? `${formatDia(primero)} · todo el día`
+      : `${formatDia(primero)} → ${formatDia(ultimo)} · todo el día`
+  }
+  const desde = `${formatDia(ymdAR(inicio))}, ${horaAR(inicio)}`
+  if (ymdAR(inicio) === ymdAR(fin)) return `${desde} → ${horaAR(fin)} hs`
+  return `${desde} → ${formatDia(ymdAR(fin))}, ${horaAR(fin)} hs`
+}
+
 /** "26 sept" */
 export function formatDiaMes(iso: string | Date): string {
   return fmtDiaMes.format(new Date(iso))

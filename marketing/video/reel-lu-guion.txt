@@ -1,0 +1,8 @@
+[  0.0s] ¿Te perdés en un sistema nuevo? En Medilu, le preguntás a Lu.
+[  5.9s] Lu es la asistente de la app: le preguntás dónde está algo y te lleva a esa pantalla.
+[ 12.1s] «¿Cómo cargo mis horarios?» Te dice dónde y te lleva con un botón.
+[ 18.0s] «¿Puedo dictar la consulta?» Sí: tocás el micrófono, hablás y el texto se escribe solo.
+[ 26.0s] «¿Y si quiero hablar con una persona?» Lu te pasa con el equipo por WhatsApp.
+[ 32.2s] Medilu. Tu consultorio entero, en una app.
+
+Duración: 39.1 s · Voz: es-UY-ValentinaNeural

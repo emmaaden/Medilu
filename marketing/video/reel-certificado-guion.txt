@@ -1,0 +1,9 @@
+[  0.0s] ¿Seguís haciendo los certificados a mano? Hacelo en 30 segundos.
+[  6.2s] Uno: cargás tu firma o tu sello una sola vez.
+[ 11.1s] Dos: elegís al paciente, buscándolo por nombre o DNI.
+[ 16.7s] Tres: completás el motivo y los días de reposo, y tocás Generar.
+[ 22.3s] Sale el PDF con tu firma y le queda al paciente en su cuenta.
+[ 27.4s] ¿Lo hiciste en papel? Subís la foto y también le queda.
+[ 32.9s] Medilu. Tu consultorio entero, en una app.
+
+Duración: 39.9 s · Voz: es-UY-ValentinaNeural

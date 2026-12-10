@@ -29,6 +29,7 @@ const auditoriaRoutes = require('./routes/auditoriaRoutes'); // Fase J: auditor�
 const catalogoRoutes = require('./routes/catalogoRoutes'); // Fase K: obras sociales, CIE-10 y prácticas
 const autorizacionRoutes = require('./routes/autorizacionRoutes'); // Fase K: autorizaciones previas
 const legalRoutes = require('./routes/legalRoutes'); // robots/sitemap + botón de arrepentimiento y de baja
+const seoHead = require('./utils/seoHead'); // <head> por página del SPA (título, canonical, JSON-LD)
 const planRoutes = require('./routes/planRoutes'); // Fase L: catálogo de planes y plan de la clínica
 const plataformaRoutes = require('./routes/plataformaRoutes'); // Fase L: activación de planes (equipo de la plataforma)
 const pagoRoutes = require('./routes/pagoRoutes'); // Fase M: suscripción de la clínica con Mercado Pago
@@ -72,6 +73,16 @@ if (isProd) {
 app.get('/healthz', (req, res) => {
     res.set('Cache-Control', 'no-store').json({ ok: true, uptime: Math.round(process.uptime()) });
 });
+
+// Modo redirección (REDIRECT_TO_URL): esta instancia solo redirige al dominio nuevo y no
+// corre schedulers. Lo usa el servicio viejo de Render tras la mudanza a medilu.com.ar.
+// Ver middleware/redireccionDominio.js.
+const { destino: destinoRedireccion, redireccionDominio } = require('./middleware/redireccionDominio');
+const REDIRECT_TO = destinoRedireccion();
+if (REDIRECT_TO) {
+    app.use(redireccionDominio(REDIRECT_TO));
+    console.log(`Modo redirección: todo va a ${REDIRECT_TO} (schedulers apagados).`);
+}
 
 // Helmet para las cabeceras de seguridad; la CSP la definimos aparte (abajo) para
 // declararla explícitamente (estricta para todo el sitio).
@@ -236,7 +247,9 @@ app.use('/', legalRoutes);
 
 const spaDist = path.join(__dirname, '..', 'frontend', 'dist');
 if (isProd) {
-    app.use(express.static(spaDist));
+    app.use(seoHead.legacyHtml);
+    // index: false → "/" no sale como archivo: lo arma el fallback con su <head> de SEO.
+    app.use(express.static(spaDist, { index: false }));
 }
 
 // Las páginas .html legacy de backend/public YA NO se publican: todas tienen su
@@ -641,7 +654,7 @@ app.post('/internal/send-reminders', async (req, res) => {
 
 // Scheduler in-process: corre cada hora (solo si el mailer está configurado).
 // En hostings que duermen puede no dispararse; usar además el endpoint + cron externo.
-if (isMailerConfigured()) {
+if (!REDIRECT_TO && isMailerConfigured()) {
     setInterval(() => {
         sendUpcomingReminders().catch(e => console.error('Recordatorios (scheduler):', e.message));
     }, 60 * 60 * 1000);
@@ -679,7 +692,7 @@ app.post('/internal/control-suscripciones', async (req, res) => {
     }
 });
 
-if (require('./utils/mercadopago').configurado()) {
+if (!REDIRECT_TO && require('./utils/mercadopago').configurado()) {
     setTimeout(() => correrControl('arranque').catch(() => {}), 60 * 1000).unref();
     setInterval(() => correrControl('diario').catch(() => {}), 24 * 60 * 60 * 1000).unref();
     console.log('Control diario de suscripciones activo (al arrancar y cada 24 h).');
@@ -719,8 +732,10 @@ app.post('/internal/control-hc-solicitudes', async (req, res) => {
     }
 });
 
-setTimeout(() => correrControlHc('arranque').catch(() => {}), 30 * 1000).unref();
-setInterval(() => correrControlHc('cada hora').catch(() => {}), 60 * 60 * 1000).unref();
+if (!REDIRECT_TO) {
+    setTimeout(() => correrControlHc('arranque').catch(() => {}), 30 * 1000).unref();
+    setInterval(() => correrControlHc('cada hora').catch(() => {}), 60 * 60 * 1000).unref();
+}
 
 // ---------------------------------------------------------------------------
 // Fallback del SPA (solo producción)
@@ -740,11 +755,14 @@ if (isProd) {
     const isApiPath = (p) =>
         API_PREFIXES.some((pre) => p === pre || p.startsWith(pre + '/'));
 
+    // index.html con título, description, canonical y datos estructurados de la página
+    // pedida (utils/seoHead.js); las rutas que el SPA no conoce responden 404.
+    const paginaSpa = seoHead.paginaSpa(spaDist);
     app.use((req, res, next) => {
         if (req.method !== 'GET') return next();
         if (isApiPath(req.path)) return next();
         if (!req.accepts('html')) return next();
-        return res.sendFile(path.join(spaDist, 'index.html'));
+        return paginaSpa(req, res, next);
     });
 }
 

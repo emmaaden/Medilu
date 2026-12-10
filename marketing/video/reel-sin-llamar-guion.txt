@@ -1,0 +1,9 @@
+[  0.0s] Tu paciente te llama para sacar turno, para cancelarlo y para pedirte el estudio.
+[  6.1s] Con Medilu, hace las tres cosas solo, sin llamarte.
+[ 11.1s] Uno: saca turno desde el celular, eligiendo profesional y horario.
+[ 16.8s] Dos: si no puede ir, lo cancela desde el mail de confirmación.
+[ 22.2s] Tres: ve sus certificados y los estudios que le compartís, en su cuenta, cuando quiera.
+[ 29.1s] Y para tus pacientes, es gratis.
+[ 32.7s] Medilu. Tu consultorio entero, en una app.
+
+Duración: 39.7 s · Voz: es-UY-ValentinaNeural
