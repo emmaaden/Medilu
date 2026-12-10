@@ -1,8 +1,26 @@
 import { useState } from "react"
 import { Link, NavLink } from "react-router-dom"
-import { Menu, LifeBuoy, LayoutDashboard, CircleUserRound, LogOut } from "lucide-react"
+import { toast } from "sonner"
+import {
+  Menu,
+  LifeBuoy,
+  LayoutDashboard,
+  CircleUserRound,
+  LogOut,
+  ChevronDown,
+  CalendarDays,
+  Stethoscope,
+} from "lucide-react"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Sheet,
   SheetContent,
@@ -17,6 +35,7 @@ import { useUser } from "@/hooks/useUser"
 import { VistaBanner } from "@/components/VistaBanner"
 import { FamiliaBanner } from "@/components/FamiliaBanner"
 import { api } from "@/lib/api"
+import { cambiarPerfil, STAFF_LABEL } from "@/lib/perfil"
 import { ThemeToggle } from "@/components/site/ThemeToggle"
 import { NotificacionesMenu } from "@/components/dashboard/NotificacionesMenu"
 
@@ -51,6 +70,17 @@ export function Navbar() {
     window.location.assign("/")
   }
 
+  // Fase AJ: cuenta del equipo que entró como paciente → puede volver a su panel.
+  const puedeVolverAStaff = user?.role === "paciente" && !user.vista && !!user.perfiles?.includes("staff")
+  const perfilStaff = (user?.perfilStaff && STAFF_LABEL[user.perfilStaff]) || "Profesional"
+  async function volverAStaff() {
+    try {
+      window.location.assign(await cambiarPerfil("staff"))
+    } catch {
+      toast.error("No se pudo cambiar de perfil.")
+    }
+  }
+
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/60">
       {/* Fase Z: "Ver como paciente" de la plataforma. */}
@@ -80,7 +110,36 @@ export function Navbar() {
           {/* Fase AH: campana del paciente (en móvil también, fuera del menú). */}
           {user?.role === "paciente" && <NotificacionesMenu para="paciente" />}
           <div className="hidden items-center gap-2 md:flex">
-            {user ? (
+            {user && puedeVolverAStaff ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="lg">
+                    <CircleUserRound />
+                    Mi cuenta
+                    <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuLabel className="font-normal">
+                    <span className="block text-xs text-muted-foreground">Perfil actual</span>
+                    <span className="block font-medium">Paciente</span>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link to="/mis-turnos">
+                      <CalendarDays /> Mis turnos y estudios
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={volverAStaff}>
+                    <Stethoscope /> Cambiar a perfil {perfilStaff}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={cerrarSesion} variant="destructive">
+                    <LogOut /> Cerrar sesión
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : user ? (
               <>
                 {user.role === "paciente" ? (
                   <Button asChild size="lg">
@@ -163,11 +222,18 @@ export function Navbar() {
                 {user ? (
                   <>
                     {user.role === "paciente" ? (
-                      <SheetClose asChild>
-                        <Button asChild size="lg" className="w-full">
-                          <Link to="/mis-turnos">Mi cuenta</Link>
-                        </Button>
-                      </SheetClose>
+                      <>
+                        <SheetClose asChild>
+                          <Button asChild size="lg" className="w-full">
+                            <Link to="/mis-turnos">Mi cuenta</Link>
+                          </Button>
+                        </SheetClose>
+                        {puedeVolverAStaff && (
+                          <Button variant="outline" size="lg" className="w-full" onClick={volverAStaff}>
+                            <Stethoscope /> Cambiar a perfil {perfilStaff}
+                          </Button>
+                        )}
+                      </>
                     ) : (
                       <Button asChild size="lg" className="w-full">
                         <a href="/dashboard">Ir al panel</a>

@@ -268,9 +268,9 @@ export const CONOCIMIENTO: Entrada[] = [
     id: "elegir-perfil",
     pregunta: "¿Cómo paso de mi panel a mi cuenta de paciente?",
     respuesta:
-      "Si además de trabajar en una clínica sos paciente, en el menú con tu nombre tocá «Entrar como paciente». Desde Mi cuenta volvés con «Ir a mi panel de trabajo».",
-    perfiles: ["profesional", "admin", "recepcion", "paciente"],
-    claves: ["entrar como paciente", "cambiar perfil", "mi cuenta de paciente", "panel de trabajo", "volver al panel", "soy paciente tambien"],
+      "Con la misma cuenta podés ser paciente: en el menú con tu nombre tocá «Cambiar a perfil Paciente» (la primera vez se activa tu perfil de paciente con tus datos). Para volver, abrí «Mi cuenta» arriba y tocá «Cambiar a perfil Profesional».",
+    perfiles: ["profesional", "admin", "recepcion", "auditor", "paciente"],
+    claves: ["entrar como paciente", "cambiar perfil", "cambio de perfil", "perfil paciente", "mi cuenta de paciente", "sacar turno para mi", "mis propios turnos", "panel de trabajo", "volver al panel", "volver a profesional", "soy paciente tambien"],
   },
 
   /* ============================ Equipo de salud ============================ */

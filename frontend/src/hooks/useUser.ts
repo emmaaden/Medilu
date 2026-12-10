@@ -31,6 +31,8 @@ export type CurrentUser = {
   // todavía, `role` viene vacío y needsProfileSelection en true.
   perfiles: ("staff" | "paciente")[]
   needsProfileSelection: boolean
+  // Fase AJ: perfil de staff al que vuelve una cuenta que entró como paciente.
+  perfilStaff?: "profesional" | "recepcion" | "auditor" | null
   // Fase L: plan de la clínica activa (null para el paciente o sin clínica elegida).
   plan: PlanSesion | null
   // Fase L: equipo de la plataforma (activa planes y edita precios).

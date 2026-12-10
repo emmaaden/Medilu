@@ -131,7 +131,7 @@ async function entrarEnVista(req, { rol, especialidad = null, pacienteId = null,
 
 // En la vista de paciente todo es solo lectura: no se reservan turnos, ni se editan
 // datos, ni se suben estudios de un paciente real. Quedan las rutas para salir.
-const RUTAS_LIBRES = ['/plataforma/vista', '/auth/logout', '/auth/select-perfil', '/auth/select-clinica'];
+const RUTAS_LIBRES = ['/plataforma/vista', '/auth/logout', '/auth/select-perfil', '/auth/perfil-paciente', '/auth/select-clinica'];
 
 function vistaSoloLectura(req, res, next) {
     if (!vistaActiva(req)) return next();

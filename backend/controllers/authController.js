@@ -455,12 +455,14 @@ async function perfilesDeCuenta(userId) {
 // personaId por compatibilidad; lo del paciente se arma con todas sus fichas.
 // Fase AC: un responsable sin ficha propia entra directo a la cuenta de su primer
 // menor a cargo (con ficha propia, la elige después desde "Mi familia").
-async function iniciarPaciente(req, res, auth, { fichas, dependientes }, perfiles) {
+async function iniciarPaciente(req, res, auth, { staff, fichas, dependientes }, perfiles) {
     const principal = fichas[0];
+    // Fase AJ: con qué perfil de staff vuelve (el header lo muestra: "Volver a Profesional").
+    const perfilStaff = staff ? (staff.profRow ? "profesional" : roleSinProfesional(staff.membresias)) : null;
     if (!principal) {
         req.session.user = {
             idRole: null, id: auth.id, personaId: null, email: auth.email, role: null,
-            clinicaId: null, rol: null, esAdmin: false, perfiles,
+            clinicaId: null, rol: null, esAdmin: false, perfiles, perfilStaff,
         };
         await actuarComo(req, dependientes[0].authId);
         return res.json({ message: "Login exitoso", user: req.session.user });
@@ -468,7 +470,7 @@ async function iniciarPaciente(req, res, auth, { fichas, dependientes }, perfile
     req.session.user = {
         idRole: principal.paciente.id, id: auth.id, personaId: principal.persona.id,
         email: auth.email, role: "paciente",
-        clinicaId: principal.clinicaId, rol: null, esAdmin: false, perfiles,
+        clinicaId: principal.clinicaId, rol: null, esAdmin: false, perfiles, perfilStaff,
     };
     return res.json({ message: "Login exitoso", user: req.session.user });
 }
@@ -545,6 +547,72 @@ exports.selectPerfil = async (req, res) => {
     } catch (err) {
         console.error("Error en select-perfil:", err);
         return res.status(500).json({ error: "Error al elegir el perfil" });
+    }
+};
+
+// Fase AJ — POST /auth/perfil-paciente: una cuenta del equipo (profesional, recepción,
+// auditoría) sin ficha de paciente activa su perfil de paciente y entra con él.
+// Se crea una ficha igual a la del autoregistro: persona SIN clínica (no la de staff,
+// que es de su clínica y lo haría aparecer como paciente ante sus colegas) con los
+// datos copiados de su persona de staff, más su fila en `paciente`. No se vincula
+// nada por DNI (Fase V): las fichas de otras clínicas se suman con el código de
+// vinculación desde "Mi historia". Si ya tiene ficha, solo cambia de perfil.
+exports.activarPerfilPaciente = async (req, res) => {
+    let personaCreada = null;
+    try {
+        salirDeVista(req);
+        salirDeFamilia(req);
+        const u = req.session.user;
+        const auth = { id: u.id, email: u.email };
+        let perfiles = await perfilesDeCuenta(u.id);
+        if (!perfiles.staff) {
+            return res.status(403).json({ error: "Solo una cuenta del equipo de salud puede activar un perfil de paciente acá." });
+        }
+
+        if (perfiles.fichas.length === 0) {
+            // Una persona sin clínica de la cuenta que todavía no es paciente se reusa
+            // (la unicidad (id_auth, clinica_id) admite una sola).
+            const { data: sinClinica, error: errSin } = await supabase
+                .from("persona")
+                .select("id")
+                .eq("id_auth", u.id)
+                .is("clinica_id", null)
+                .maybeSingle();
+            if (errSin) throw errSin;
+
+            let idPersona = sinClinica && sinClinica.id;
+            if (!idPersona) {
+                const { data: datos, error: errDatos } = await supabase
+                    .from("persona")
+                    .select("dni, nombre, apellido, fecha_nacimiento, telefono, direccion, sexo, email")
+                    .eq("id", perfiles.staff.persona.id)
+                    .single();
+                if (errDatos) throw errDatos;
+                const { data: nueva, error: errNueva } = await supabase
+                    .from("persona")
+                    .insert([{ ...datos, id_auth: u.id, clinica_id: null }])
+                    .select("id")
+                    .single();
+                if (errNueva) throw errNueva;
+                idPersona = nueva.id;
+                personaCreada = nueva.id;
+            }
+
+            const { error: errPac } = await supabase.from("paciente").insert([{ id_persona: idPersona }]);
+            if (errPac) throw errPac;
+            personaCreada = null; // ya quedó completa: no se deshace
+
+            perfiles = await perfilesDeCuenta(u.id);
+        }
+
+        return await iniciarPaciente(req, res, auth, perfiles, ["staff", "paciente"]);
+    } catch (err) {
+        if (personaCreada) {
+            const { error } = await supabase.from("persona").delete().eq("id", personaCreada);
+            if (error) console.error("perfil-paciente: no se pudo deshacer la persona:", error.message);
+        }
+        console.error("Error en perfil-paciente:", err);
+        return res.status(500).json({ error: "No se pudo activar tu perfil de paciente." });
     }
 };
 
