@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { cn } from "cn"
 import { useSearchParams } from "react-router-dom"
 import { toast } from "sonner"
 import {
@@ -121,6 +122,21 @@ export function EstudiosPaciente() {
   const [previa, setPrevia] = useState<EstudioDePaciente | null>(null)
   const [cambiando, setCambiando] = useState<number | null>(null)
   const [dejarDeCompartir, setDejarDeCompartir] = useState<EstudioDePaciente | null>(null)
+  // Recién cargado: se baja hasta él y queda resaltado unos segundos, así el
+  // profesional ve el estudio que acaba de subir sin buscarlo.
+  const [recienCargado, setRecienCargado] = useState<number | null>(null)
+  const recienCargadoRef = useRef<HTMLLIElement>(null)
+
+  useEffect(() => {
+    if (recienCargado == null) return
+    const reducir = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    recienCargadoRef.current?.scrollIntoView({
+      behavior: reducir ? "auto" : "smooth",
+      block: "center",
+    })
+    const t = window.setTimeout(() => setRecienCargado(null), 4000)
+    return () => window.clearTimeout(t)
+  }, [recienCargado])
 
   function elegirPaciente(nuevoDni: string | null) {
     const p = new URLSearchParams(params)
@@ -200,12 +216,13 @@ export function EstudiosPaciente() {
       if (form.fechaEstudio) fd.append("fechaEstudio", form.fechaEstudio)
       if (form.descripcion.trim()) fd.append("descripcion", form.descripcion.trim())
       fd.append("compartirPaciente", String(form.compartirPaciente))
-      const r = await api.upload<{ message: string }>("/estudios/paciente", fd)
+      const r = await api.upload<{ message: string; id?: number }>("/estudios/paciente", fd)
       toast.success(r.message || "Estudio cargado.")
       setForm(FORM_VACIO)
       setArchivo(null)
       if (archivoRef.current) archivoRef.current.value = ""
       await recargar()
+      if (r.id != null) setRecienCargado(r.id)
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "No se pudo cargar el estudio.")
     } finally {
@@ -394,7 +411,14 @@ export function EstudiosPaciente() {
               <h2 className="font-semibold">Estudios de {paciente.nombre}</h2>
               <ul className="mt-4 divide-y divide-border rounded-lg border border-border">
                 {estudios.map((e) => (
-                  <li key={e.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <li
+                    key={e.id}
+                    ref={e.id === recienCargado ? recienCargadoRef : undefined}
+                    className={cn(
+                      "flex scroll-mt-24 flex-wrap items-center gap-3 px-4 py-3 transition-colors duration-1000",
+                      e.id === recienCargado && "bg-primary/10"
+                    )}
+                  >
                     <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
                       {e.esImagen ? (
                         <ImageIcon className="size-4" />
